@@ -1,7 +1,17 @@
 #                AssetPilot Inventory Management System
 
 <p align="center">
-<img src="screenshots/000-app-overview.png" alt="Screenshot: Dashboard overview" width="900">
+<img width="959" height="599" alt="image" src="https://github.com/user-attachments/assets/32233efe-cca9-44e1-bace-636bbb329f19" />
+
+</p>
+
+<p align="center">
+
+
+  <p align="center">
+<img width="959" height="599" alt="image" src="https://github.com/user-attachments/assets/489133c0-8ae2-40c1-859a-1096ea828f67" />
+
+
 </p>
 
 <p align="center">
@@ -129,7 +139,8 @@ Every save made anywhere in the app is attributed to the signed-in account and t
 ## Login
 
 <p align="center">
-<img src="screenshots/010-login-screen.png" alt="Screenshot: Login screen, empty state" width="900">
+<img width="883" height="590" alt="image" src="https://github.com/user-attachments/assets/09110eb6-d1ef-49f4-9847-db8e8a26ff42" />
+
 </p>
 
 - Username + password sign-in with a show/hide password toggle (eye icon). Both fields are required — leaving either blank shows an error.
@@ -139,33 +150,21 @@ Every save made anywhere in the app is attributed to the signed-in account and t
 - **"Keep Me Logged In"** toggle — a custom-painted pill switch. When on, the username is saved to `remember_me.txt` (in the application's startup folder) and pre-filled on the next launch, with focus moved straight to the password box. The password is **never** stored or remembered; it must always be typed manually, every time, even with the toggle on. Turning the toggle off deletes the file.
 - Pressing **Enter** in either field submits the form, same as clicking **Sign In**.
 
+
+
 <p align="center">
-<img src="screenshots/011-login-password-visible.png" alt="Screenshot: Login screen with password revealed via eye icon" width="700">
+<img width="881" height="593" alt="image" src="https://github.com/user-attachments/assets/e5fa6472-23f8-4707-bb4f-0e5283ee1d07" />
+
 </p>
 
 <p align="center">
-<img src="screenshots/012-login-remember-me-toggle.png" alt="Screenshot: Keep Me Logged In toggle, on state" width="700">
+<img width="883" height="593" alt="image" src="https://github.com/user-attachments/assets/d4e81770-a930-4b52-93cf-59be3fb54916" />
 </p>
 
 <p align="center">
-<img src="screenshots/301-login-username-prefilled-focus-password.png" alt="Screenshot: Next launch with Keep Me Logged In on — username pre-filled, cursor in the password field" width="700">
+<img width="881" height="588" alt="image" src="https://github.com/user-attachments/assets/d61c669a-b4fe-4ede-a60d-1594d937db12" />
 </p>
 
-<p align="center">
-<img src="screenshots/302-login-empty-fields-error.png" alt="Screenshot: Error shown when username or password is left blank" width="700">
-</p>
-
-<p align="center">
-<img src="screenshots/013-login-invalid-credentials-error.png" alt="Screenshot: Invalid username or password error message" width="700">
-</p>
-
-<p align="center">
-<img src="screenshots/303-login-shake-animation-red-border.png" alt="Screenshot: Wrong credentials — input containers mid-shake with the red border flash" width="700">
-</p>
-
-<p align="center">
-<img src="screenshots/304-login-animated-background.png" alt="Screenshot: Login screen with its background animation running" width="900">
-</p>
 
 ### Forgot Password (offline self-service reset)
 
@@ -177,16 +176,16 @@ The login screen includes a fully offline password-reset panel (`pnlForgot`) —
 | 🔑 **Recovery PIN** | Either the user's **personal recovery PIN** or the **organization master PIN**. |
 
 <p align="center">
-<img src="screenshots/305-login-forgot-password-link.png" alt="Screenshot: The Forgot Password link on the login screen" width="700">
+<img width="884" height="591" alt="image" src="https://github.com/user-attachments/assets/220035a2-fe08-4d1a-a568-93cd91f2d262" />
+
 </p>
 
 <p align="center">
-<img src="screenshots/306-login-forgot-panel-email-tab.png" alt="Screenshot: Forgot Password panel — Work Email tab selected, placeholder name@company.com visible" width="700">
+<img width="886" height="591" alt="image" src="https://github.com/user-attachments/assets/e28b3932-d9db-4b48-b5ed-45c0f9d32388" />
+
 </p>
 
-<p align="center">
-<img src="screenshots/307-login-forgot-panel-pin-tab.png" alt="Screenshot: Forgot Password panel — Recovery PIN tab selected, placeholder 'Enter personal PIN or Admin PIN' visible" width="700">
-</p>
+
 
 - **Clear text gutter** — the verification box sits to the right of its icon (✉ / 🔑) with a clean gutter, so the first characters of the placeholder and of what you type are never clipped.
 - **Strict input rules**, enforced on every keystroke *and* on paste:
