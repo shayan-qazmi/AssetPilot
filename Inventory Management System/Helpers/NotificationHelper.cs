@@ -150,7 +150,9 @@ namespace Inventory_Management_System.Helpers
                 }
                 else
                 {
-                    _badgeLabel.Text = items.Count > 9 ? "9+" : items.Count.ToString();
+                _badgeLabel.Text = items.Count > 99 ? "99+" : items.Count > 9 ? $"{items.Count}" : items.Count.ToString();
+                // Widen badge for 2-digit or "99+" numbers
+                _badgeLabel.Size = items.Count > 9 ? new Size(24, 18) : new Size(18, 18);
                     _badgeLabel.Visible = true;
                     PositionBadge();
                     _badgeLabel.Invalidate();
@@ -180,7 +182,6 @@ namespace Inventory_Management_System.Helpers
                     .Include(a => a.Equipment)
                     .Include(a => a.Employee)
                     .OrderBy(a => a.ExpectedReturnDate)
-                    .Take(8)
                     .ToList();
 
                 foreach (var a in overdueAllocations)
@@ -203,7 +204,6 @@ namespace Inventory_Management_System.Helpers
                     .Include(t => t.Equipment)
                     .Where(t => t.TransactionType == "Check-Out" && t.Status == "Overdue")
                     .OrderBy(t => t.ExpectedReturn)
-                    .Take(8)
                     .ToList();
 
                 foreach (var t in overdueCheckouts)
@@ -231,7 +231,6 @@ namespace Inventory_Management_System.Helpers
                     .Include(a => a.Employee)
                     .Include(a => a.Location)
                     .OrderByDescending(a => a.AllocationDate)
-                    .Take(12)
                     .ToList();
 
                 foreach (var a in pendingAllocations)
@@ -274,7 +273,7 @@ namespace Inventory_Management_System.Helpers
                         .ToList()
                         .ToDictionary(x => x.EquipmentId, x => x.Opened);
 
-                    foreach (var eq in underRepair.Take(8))
+                    foreach (var eq in underRepair)
                     {
                         string subtitle = eq.Name;
                         if (openedDates.TryGetValue(eq.Id, out var opened) && opened.HasValue)
@@ -325,8 +324,7 @@ namespace Inventory_Management_System.Helpers
                             EquipmentCode = eq.EquipmentCode
                         });
 
-                        if (results.Count(r => r.Section == NotificationSection.Info) >= 8) break;
-                    }
+                        if (results.Count(r => r.Section == NotificationSection.Info) >= 999) break;                    }
                 }
             }
             catch
@@ -334,11 +332,9 @@ namespace Inventory_Management_System.Helpers
                 // Silent — notifications are a non-critical enhancement.
             }
 
-            // Urgent first, most-relevant subset from each type already capped above;
-            // hard cap the total so the dropdown never grows unbounded.
+            // Urgent first, then Info — no hard cap so all notifications are shown
             return results
                 .OrderBy(r => r.Section)
-                .Take(20)
                 .ToList();
         }
 
@@ -360,12 +356,14 @@ namespace Inventory_Management_System.Helpers
             _notifRows.Clear();
             _notifSelectedIndex = -1;
 
+            // Max height 520px; listPanel scrolls when items overflow
+            int contentH = 60 + (items.Count == 0 ? 60 : items.Count * 58 + 52);
             var popup = new Form
             {
                 FormBorderStyle = FormBorderStyle.None,
                 StartPosition = FormStartPosition.Manual,
                 ShowInTaskbar = false,
-                Size = new Size(340, Math.Min(460, 60 + Math.Max(1, items.Count) * 58 + 52)),
+                Size = new Size(360, Math.Min(520, Math.Max(140, contentH))),
                 BackColor = ThemeHelper.PopupBg
             };
 
@@ -415,6 +413,8 @@ namespace Inventory_Management_System.Helpers
                 popup.Controls.Add(listPanel);
                 listPanel.BringToFront();
 
+                const int rowW = 322; // 360 popup - scrollbar (~17) - 1px border each side
+
                 int y = 0;
 
                 void AddSectionLabel(string text)
@@ -436,7 +436,7 @@ namespace Inventory_Management_System.Helpers
                     var row = new Panel
                     {
                         Location = new Point(0, y),
-                        Size = new Size(listPanel.Width - 18, 58),
+                        Size = new Size(rowW, 58),
                         BackColor = ThemeHelper.PopupBg,
                         Cursor = item.EquipmentCode != null ? Cursors.Hand : Cursors.Default
                     };
@@ -459,7 +459,7 @@ namespace Inventory_Management_System.Helpers
                         Font = ThemeHelper.FontBold,
                         ForeColor = ThemeHelper.TextPrimary,
                         Location = new Point(50, 8),
-                        Size = new Size(270, 20),
+                        Size = new Size(rowW - 60, 20),
                         AutoEllipsis = true,
                         BackColor = Color.Transparent
                     };
@@ -471,7 +471,7 @@ namespace Inventory_Management_System.Helpers
                         Font = ThemeHelper.FontSmall,
                         ForeColor = ThemeHelper.TextSecondary,
                         Location = new Point(50, 28),
-                        Size = new Size(270, 20),
+                        Size = new Size(rowW - 60, 20),
                         AutoEllipsis = true,
                         BackColor = Color.Transparent
                     };

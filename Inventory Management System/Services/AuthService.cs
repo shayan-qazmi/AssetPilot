@@ -85,5 +85,22 @@ namespace Inventory_Management_System.Services
             CurrentFullName = string.Empty;
             CurrentRole     = RoleOperator;
         }
+
+        /// <summary>
+        /// Returns true if the given plain-text password matches the current user's stored hash.
+        /// Used by the Danger Zone delete confirmation.
+        /// </summary>
+        public static bool VerifyCurrentPassword(string plainTextPassword)
+        {
+            if (CurrentUserId == 0 || string.IsNullOrWhiteSpace(plainTextPassword)) return false;
+            try
+            {
+                using var db = new InventoryDbContext();
+                var user = db.Users.FirstOrDefault(u => u.Id == CurrentUserId);
+                if (user == null) return false;
+                return Helpers.PasswordHelper.Verify(plainTextPassword, user.PasswordHash);
+            }
+            catch { return false; }
+        }
     }
 }

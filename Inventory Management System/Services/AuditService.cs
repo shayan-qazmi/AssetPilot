@@ -26,6 +26,9 @@ namespace Inventory_Management_System.Services
         public const string ActionEmployeeCreated = "employee_created";
         public const string ActionEmployeeUpdated = "employee_updated";
         public const string ActionEmployeeDeleted = "employee_deleted";
+        public const string ActionEmployeePictureAdded = "employee_picture_added";
+        public const string ActionEmployeePictureRemoved = "employee_picture_removed";
+        public const string ActionEmployeePictureReplaced = "employee_picture_replaced";
         public const string ActionLocationCreated = "location_created";
         public const string ActionLocationUpdated = "location_updated";
         public const string ActionLocationDeleted = "location_deleted";
@@ -176,6 +179,126 @@ namespace Inventory_Management_System.Services
             {
                 return new List<EquipmentLog>();
             }
+        }
+
+        // ── Employee-specific audit log methods ────────────────────────────
+
+        private static bool _employeeSchemaEnsured = false;
+        private static void EnsureEmployeeLogsTable(InventoryDbContext db)
+        {
+            if (_employeeSchemaEnsured) return;
+            _employeeSchemaEnsured = true;
+            try
+            {
+                db.Database.ExecuteSqlRaw(@"
+                    CREATE TABLE IF NOT EXISTS employee_logs (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        employee_id INT NULL,
+                        action_type VARCHAR(50) NOT NULL,
+                        changed_by_user_id INT NOT NULL,
+                        old_value TEXT NULL,
+                        new_value TEXT NULL,
+                        ip_address VARCHAR(45) NULL,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        INDEX idx_employee_logs_employee (employee_id),
+                        INDEX idx_employee_logs_created (created_at),
+                        INDEX emp_log_changed_by_user_id (changed_by_user_id),
+                        CONSTRAINT employee_logs_ibfk_1 FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE SET NULL,
+                        CONSTRAINT employee_logs_ibfk_2 FOREIGN KEY (changed_by_user_id) REFERENCES users(id)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+            }
+            catch { /* table already exists or insufficient privileges */ }
+        }
+
+        public void LogEmployee(int? employeeId, string actionType, string? oldValue = null, string? newValue = null)
+        {
+            int? realEmpId = (employeeId.HasValue && employeeId.Value > 0) ? employeeId.Value : null;
+            try
+            {
+                using var db = new InventoryDbContext();
+                EnsureEmployeeLogsTable(db);
+                var log = new EmployeeLog
+                {
+                    EmployeeId   = realEmpId,
+                    ActionType   = actionType,
+                    ChangedByUserId = _systemUserId,
+                    OldValue     = oldValue,
+                    NewValue     = newValue,
+                    CreatedAt    = DateTime.UtcNow
+                };
+                db.EmployeeLogs.Add(log);
+                db.SaveChanges();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "AuditService.LogEmployee");
+            }
+        }
+
+        /// <summary>
+        /// Builds a field-level diff for two Employee snapshots. Returns only changed fields.
+        /// </summary>
+        public static (string? OldSummary, string? NewSummary) BuildEmployeeDiff(Employee before, Employee after)
+        {
+            var oldParts = new List<string>();
+            var newParts = new List<string>();
+
+            void Cmp(string label, string? oldVal, string? newVal)
+            {
+                string o = string.IsNullOrWhiteSpace(oldVal) ? "—" : oldVal;
+                string n = string.IsNullOrWhiteSpace(newVal) ? "—" : newVal;
+                if (o == n) return;
+                oldParts.Add($"{label}: {o}");
+                newParts.Add($"{label}: {n}");
+            }
+
+            Cmp("Name",        before.FullName,   after.FullName);
+            Cmp("Designation", before.Department, after.Department);
+            Cmp("Email",       before.Email,      after.Email);
+            Cmp("Phone",       before.Phone,      after.Phone);
+            Cmp("Status",
+                before.IsActive ? "Active" : "Inactive",
+                after.IsActive  ? "Active" : "Inactive");
+
+            if ((before.DefaultLocationId ?? 0) != (after.DefaultLocationId ?? 0))
+            {
+                oldParts.Add($"Default Location: {(before.DefaultLocationId.HasValue ? $"ID {before.DefaultLocationId}" : "—")}");
+                newParts.Add($"Default Location: {(after.DefaultLocationId.HasValue  ? $"ID {after.DefaultLocationId}"  : "—")}");
+            }
+
+            // Picture is handled separately by the caller (logs as its own action type)
+            if (oldParts.Count == 0) return (null, "No changes made");
+            return (string.Join(" | ", oldParts), string.Join(" | ", newParts));
+        }
+
+        public List<EmployeeLog> GetAllEmployeeLogs()
+        {
+            try
+            {
+                using var db = new InventoryDbContext();
+                EnsureEmployeeLogsTable(db);
+                return db.EmployeeLogs
+                    .Include(l => l.Employee)
+                    .Include(l => l.ChangedByUser)
+                    .OrderByDescending(l => l.CreatedAt)
+                    .ToList();
+            }
+            catch { return new List<EmployeeLog>(); }
+        }
+
+        public List<EmployeeLog> GetEmployeeLogsByEmployee(int employeeId)
+        {
+            try
+            {
+                using var db = new InventoryDbContext();
+                EnsureEmployeeLogsTable(db);
+                return db.EmployeeLogs
+                    .Include(l => l.ChangedByUser)
+                    .Where(l => l.EmployeeId == employeeId)
+                    .OrderByDescending(l => l.CreatedAt)
+                    .ToList();
+            }
+            catch { return new List<EmployeeLog>(); }
         }
     }
 }

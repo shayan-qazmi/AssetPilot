@@ -27,6 +27,7 @@ namespace Inventory_Management_System.Forms
             btnExport          = new System.Windows.Forms.Button();
             btnImport = new System.Windows.Forms.Button();
             btnTemplate = new System.Windows.Forms.Button();
+            btnHistory  = new System.Windows.Forms.Button();
             txtSearch          = new System.Windows.Forms.TextBox();
             lblPageSize        = new System.Windows.Forms.Label();
             cmbPageSize        = new System.Windows.Forms.ComboBox();
@@ -65,6 +66,7 @@ namespace Inventory_Management_System.Forms
             flowToolbar.Controls.Add(btnExport);
             flowToolbar.Controls.Add(btnImport);
             flowToolbar.Controls.Add(btnTemplate);
+            flowToolbar.Controls.Add(btnHistory);
             flowToolbar.Controls.Add(txtSearch);
 
             btnAdd.Size   = new System.Drawing.Size(90, 32);
@@ -111,6 +113,12 @@ namespace Inventory_Management_System.Forms
             btnTemplate.Name = "btnTemplate";
             btnTemplate.Margin = new System.Windows.Forms.Padding(4, 4, 0, 0);
             btnTemplate.Click += btnTemplate_Click;
+
+            btnHistory.Size   = new System.Drawing.Size(90, 32);
+            btnHistory.Text   = "🕐 History";
+            btnHistory.Name   = "btnHistory";
+            btnHistory.Margin = new System.Windows.Forms.Padding(4, 4, 0, 0);
+            btnHistory.Click += btnHistory_Click;
 
             txtSearch.Size            = new System.Drawing.Size(200, 27);
             txtSearch.Name            = "txtSearch";
@@ -230,5 +238,6 @@ namespace Inventory_Management_System.Forms
         private System.Windows.Forms.DataGridView  dgvEmployees;
         private System.Windows.Forms.Button btnImport;
         private System.Windows.Forms.Button btnTemplate;
+        private System.Windows.Forms.Button btnHistory;
     }
 }

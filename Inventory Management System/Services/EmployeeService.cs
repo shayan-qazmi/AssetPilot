@@ -135,7 +135,16 @@ namespace Inventory_Management_System.Services
                 db.Employees.Add(employee);
                 db.SaveChanges();
 
-                _audit.Log(0, AuditService.ActionEmployeeCreated, null, $"{employee.EmployeeCode} - {employee.FullName}");
+                // Log creation with all initial field values
+                string createdSummary = $"Name: {employee.FullName}" +
+                    (string.IsNullOrWhiteSpace(employee.Department) ? "" : $" | Designation: {employee.Department}") +
+                    (string.IsNullOrWhiteSpace(employee.Email) ? "" : $" | Email: {employee.Email}") +
+                    (string.IsNullOrWhiteSpace(employee.Phone) ? "" : $" | Phone: {employee.Phone}") +
+                    $" | Status: {(employee.IsActive ? "Active" : "Inactive")}";
+                _audit.LogEmployee(employee.Id, AuditService.ActionEmployeeCreated, null, createdSummary);
+
+                if (!string.IsNullOrWhiteSpace(employee.PicturePath))
+                    _audit.LogEmployee(employee.Id, AuditService.ActionEmployeePictureAdded, null, "Picture: added");
 
                 return ServiceResult<Employee>.Ok(employee);
             }
@@ -163,8 +172,21 @@ namespace Inventory_Management_System.Services
                 var existing = db.Employees.FirstOrDefault(e => e.Id == employee.Id);
                 if (existing == null) return ServiceResult<Employee>.Fail("Employee not found.");
 
-                string oldValue = $"{existing.EmployeeCode} - {existing.FullName}";
+                // ── Snapshot before changes ──
+                var before = new Employee
+                {
+                    Id = existing.Id,
+                    EmployeeCode = existing.EmployeeCode,
+                    FullName = existing.FullName,
+                    Department = existing.Department,
+                    Email = existing.Email,
+                    Phone = existing.Phone,
+                    DefaultLocationId = existing.DefaultLocationId,
+                    IsActive = existing.IsActive,
+                    PicturePath = existing.PicturePath
+                };
 
+                // ── Apply changes ──
                 existing.FullName = employee.FullName;
                 existing.EmployeeCode = employee.EmployeeCode;
                 existing.Email = employee.Email;
@@ -177,7 +199,23 @@ namespace Inventory_Management_System.Services
 
                 db.SaveChanges();
 
-                _audit.Log(0, AuditService.ActionEmployeeUpdated, oldValue, $"{existing.EmployeeCode} - {existing.FullName}");
+                // ── Log field-level diff ──
+                var (oldSummary, newSummary) = AuditService.BuildEmployeeDiff(before, existing);
+                if (oldSummary != null || newSummary != "No changes made")
+                    _audit.LogEmployee(existing.Id, AuditService.ActionEmployeeUpdated, oldSummary, newSummary);
+
+                // ── Log picture changes separately ──
+                bool hadPicture = !string.IsNullOrWhiteSpace(before.PicturePath);
+                bool hasPicture  = !string.IsNullOrWhiteSpace(existing.PicturePath);
+                if (!hadPicture && hasPicture)
+                    _audit.LogEmployee(existing.Id, AuditService.ActionEmployeePictureAdded, "Picture: none", "Picture: added");
+                else if (hadPicture && !hasPicture)
+                    _audit.LogEmployee(existing.Id, AuditService.ActionEmployeePictureRemoved, "Picture: present", "Picture: removed");
+                else if (hadPicture && hasPicture && before.PicturePath != existing.PicturePath)
+                    _audit.LogEmployee(existing.Id, AuditService.ActionEmployeePictureReplaced, "Picture: present", "Picture: replaced");
+
+                // Legacy equipment_logs entry for the global Logs screen
+                _audit.Log(0, AuditService.ActionEmployeeUpdated, $"{before.EmployeeCode} - {before.FullName}", $"{existing.EmployeeCode} - {existing.FullName}");
 
                 return ServiceResult<Employee>.Ok(existing);
             }
@@ -208,6 +246,9 @@ namespace Inventory_Management_System.Services
                 existing.UpdatedAt = DateTime.UtcNow;
                 db.SaveChanges();
 
+                _audit.LogEmployee(existing.Id, AuditService.ActionEmployeeDeleted,
+                    $"Name: {existing.FullName} | Code: {existing.EmployeeCode} | Designation: {existing.Department ?? "—"} | Email: {existing.Email ?? "—"}",
+                    "Employee deactivated (soft-deleted)");
                 _audit.Log(null, AuditService.ActionEmployeeDeleted, deletedInfo, "Employee deactivated (soft-deleted)");
 
                 return ServiceResult<bool>.Ok(true);

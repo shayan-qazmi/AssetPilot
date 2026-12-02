@@ -219,22 +219,29 @@ namespace Inventory_Management_System.Forms
         {
             b.FlatStyle = FlatStyle.Flat;
             b.FlatAppearance.BorderSize = 1;
-            b.FlatAppearance.BorderColor = Color.FromArgb(180, 185, 195);
+            b.FlatAppearance.BorderColor = ThemeHelper.IsDarkMode
+                ? Color.FromArgb(100, 110, 120)
+                : Color.FromArgb(80, 90, 105);
             b.BackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(30, 32, 38) : Color.FromArgb(249, 250, 251);
             b.ForeColor = ThemeHelper.IsDarkMode ? Color.FromArgb(220, 225, 230) : Color.FromArgb(31, 41, 55);
             b.Font = new Font("Segoe UI", 8.75f, FontStyle.Regular);
             b.Cursor = Cursors.Hand;
-            ApplyButtonRounding(b, 6);
+            // Do NOT apply Region rounding — it clips the border at corners making it invisible
+            b.Region = null;
 
             b.MouseEnter += (s, e) =>
             {
-                b.BackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(45, 48, 56) : Color.FromArgb(243, 244, 246);
-                b.FlatAppearance.BorderColor = Color.FromArgb(140, 145, 155);
+                b.BackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(45, 48, 56) : Color.FromArgb(235, 237, 240);
+                b.FlatAppearance.BorderColor = ThemeHelper.IsDarkMode
+                    ? Color.FromArgb(130, 140, 155)
+                    : Color.FromArgb(55, 65, 80);
             };
             b.MouseLeave += (s, e) =>
             {
                 b.BackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(30, 32, 38) : Color.FromArgb(249, 250, 251);
-                b.FlatAppearance.BorderColor = Color.FromArgb(180, 185, 195);
+                b.FlatAppearance.BorderColor = ThemeHelper.IsDarkMode
+                    ? Color.FromArgb(100, 110, 120)
+                    : Color.FromArgb(80, 90, 105);
             };
         }
 
@@ -357,7 +364,9 @@ namespace Inventory_Management_System.Forms
                 b.BackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(30, 32, 38) : Color.White;
                 b.ForeColor = ThemeHelper.IsDarkMode ? Color.FromArgb(200, 205, 215) : Color.FromArgb(75, 85, 99);
                 b.FlatAppearance.BorderSize = 1;
-                b.FlatAppearance.BorderColor = Color.FromArgb(229, 231, 235);
+                b.FlatAppearance.BorderColor = ThemeHelper.IsDarkMode
+                    ? Color.FromArgb(90, 95, 110)
+                    : Color.FromArgb(180, 185, 195);
             }
             ApplyButtonRounding(b, 14);
         }

@@ -27,6 +27,8 @@ public partial class InventoryDbContext : DbContext
 
     public virtual DbSet<EquipmentLog> EquipmentLogs { get; set; }
 
+    public virtual DbSet<EmployeeLog> EmployeeLogs { get; set; }
+
     public virtual DbSet<Location> Locations { get; set; }
 
     public virtual DbSet<ProcurementType> ProcurementTypes { get; set; }
@@ -84,6 +86,8 @@ public partial class InventoryDbContext : DbContext
             entity.Property(e => e.PrinterName).HasColumnName("printer_name").HasMaxLength(200);
             entity.Property(e => e.LabelWidthMm).HasColumnName("label_width_mm");
             entity.Property(e => e.LabelHeightMm).HasColumnName("label_height_mm");
+            entity.Property(e => e.CompanyLogoBase64).HasColumnName("company_logo_base64").HasColumnType("longtext");
+            entity.Property(e => e.AutoDailyBackup).HasColumnName("auto_daily_backup");
         });
 
         modelBuilder.Entity<Allocation>(entity =>
@@ -339,6 +343,38 @@ public partial class InventoryDbContext : DbContext
                 .HasForeignKey(d => d.LocationId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("equipment_location_history_ibfk_2");
+        });
+
+        modelBuilder.Entity<EmployeeLog>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PRIMARY");
+            entity.ToTable("employee_logs");
+            entity.HasIndex(e => e.ChangedByUserId, "emp_log_changed_by_user_id");
+            entity.HasIndex(e => e.CreatedAt, "idx_employee_logs_created");
+            entity.HasIndex(e => e.EmployeeId, "idx_employee_logs_employee");
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.ActionType).HasMaxLength(50).HasColumnName("action_type");
+            entity.Property(e => e.ChangedByUserId).HasColumnName("changed_by_user_id");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasColumnType("timestamp")
+                .HasColumnName("created_at");
+            entity.Property(e => e.EmployeeId).HasColumnName("employee_id");
+            entity.Property(e => e.IpAddress).HasMaxLength(45).HasColumnName("ip_address");
+            entity.Property(e => e.NewValue).HasColumnType("text").HasColumnName("new_value");
+            entity.Property(e => e.OldValue).HasColumnType("text").HasColumnName("old_value");
+
+            entity.HasOne(d => d.ChangedByUser).WithMany()
+                .HasForeignKey(d => d.ChangedByUserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("employee_logs_ibfk_2");
+
+            entity.HasOne(d => d.Employee).WithMany()
+                .HasForeignKey(d => d.EmployeeId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("employee_logs_ibfk_1");
         });
 
         modelBuilder.Entity<EquipmentLog>(entity =>

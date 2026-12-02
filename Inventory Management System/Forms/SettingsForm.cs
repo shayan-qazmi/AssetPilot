@@ -36,7 +36,7 @@ namespace Inventory_Management_System.Forms
         // ── Sidebar (distinct styling + slide-in animation) ─────────────
         private Panel _sidebar = null!;
         private System.Windows.Forms.Timer? _sidebarSlideTimer;
-        private const int SidebarTargetWidth = 220;
+        private const int SidebarTargetWidth = 240;
 
         // ─────────────────────────────────────────────────────────────
         // Modern Fluent-style palette
@@ -78,7 +78,22 @@ namespace Inventory_Management_System.Forms
 
         // ── General / dirty-check fields ────────────────────────────────
         private string _originalCompanyName = "";
+        private string? _originalLogoBase64;
+        private bool _originalAutoDailyBackup;
         private Label _lblSavedPill = null!;
+        private string? _pendingLogoBase64; // base-64 of logo chosen but not yet saved
+        private Button _btnSaveGeneral = null!;
+        private Button _btnDiscardGeneral = null!;
+        private ToggleSwitch _chkAutoDailyBackup = null!;
+        private ToggleSwitch _chkBackupFirst = null!;
+        private bool _dangerDeletePermanent = false;
+        private readonly ToolTip _settingsToolTip = new ToolTip
+        {
+            AutoPopDelay = 10000,
+            InitialDelay = 250,
+            ReshowDelay = 100,
+            ShowAlways = true
+        };
 
         // ── System info fields ───────────────────────────────────────────
         private Label _lblDbValue = null!;
@@ -296,6 +311,7 @@ namespace Inventory_Management_System.Forms
                     }
                 };
                 btn.Resize += (s, e) => { if (btn.Tag as string == "active") ApplyNavPillRegion(btn); };
+                _settingsToolTip.SetToolTip(btn, label.Trim());
 
                 navBtns.Add(btn);
             }
@@ -467,217 +483,1130 @@ namespace Inventory_Management_System.Forms
         }
 
         // ══════════════════════════════════════════════════════════════
-        //  GENERAL PANEL  — Company (dirty-check) + System info + Danger zone
+        //  GENERAL PANEL  — Company + System & Backup + Danger Zone
         // ══════════════════════════════════════════════════════════════
         private Panel BuildGeneralPanel()
         {
-            var outer = new Panel
+            var outer = new Panel { BackColor = PageBackground, AutoScroll = true };
+
+            var (_, _, nextY) = AddSectionHeader(outer, "General Settings",
+                "Manage company information and application preferences.", x: 32, titleY: 22);
+
+            // ══════════════════════════════════════════════════════
+            //  TOP ROW: Company Info (left) + System & Backup (right)
+            // ══════════════════════════════════════════════════════
+            int topRowY            = nextY;
+            const int leftX        = 32;
+            const int companyW     = 455;
+            const int sysW         = 465;
+            const int gap          = 20;
+            int sysX               = leftX + companyW + gap;
+            const int topCardH     = 312;
+
+            // ─── Company Information card ─────────────────────────
+            var companyCard = new Panel
             {
-                BackColor = PageBackground,
-                AutoScroll = true
+                Location  = new Point(leftX, topRowY),
+                Size      = new Size(companyW, topCardH),
+                BackColor = ThemeHelper.CardBg
             };
+            ApplyCardStyle(outer, companyCard);
+            outer.Controls.Add(companyCard);
 
-            var (title, subtitle, nextY) = AddSectionHeader(outer, "General Settings",
-         "Manage company information and application preferences.");
-            int headerDelta = nextY - 96;
-
-            // ═══ Card 1: Company ═══
-            var card = new Panel
+            companyCard.Controls.Add(new Label
             {
-                Location = new Point(40, nextY),
-                Size = new Size(560, 250),
-                BackColor = ThemeHelper.CardBg,
-                Padding = new Padding(0)
-            };
-            ApplyCardStyle(outer, card);
-            outer.Controls.Add(card);
-
-            var cardTitle = new Label
-            {
-                Text = "Company Information",
-                Font = new Font("Segoe UI Semibold", 11f),
+                Text      = "Company Information",
+                Font      = new Font("Segoe UI Semibold", 11f),
                 ForeColor = ThemeHelper.TextPrimary,
-                AutoSize = true,
-                Location = new Point(24, 20),
+                AutoSize  = true,
+                Location  = new Point(22, 18),
+                BackColor = Color.Transparent
+            });
+
+            // Logo area
+            var logoPanel = new Panel
+            {
+                Location  = new Point(22, 54),
+                Size      = new Size(58, 58),
+                BackColor = ThemeHelper.Accent
+            };
+            logoPanel.Paint += (s, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using var path = RoundedPath(new Rectangle(0, 0, logoPanel.Width - 1, logoPanel.Height - 1), 10);
+                logoPanel.Region = new Region(path);
+            };
+            companyCard.Controls.Add(logoPanel);
+
+            _lblLogoInitial = new Label
+            {
+                Dock      = DockStyle.Fill,
+                Text      = "A",
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font      = new Font("Segoe UI Semibold", 20f),
+                ForeColor = Color.White,
                 BackColor = Color.Transparent
             };
-            card.Controls.Add(cardTitle);
+            logoPanel.Controls.Add(_lblLogoInitial);
 
-            var lblCo = new Label
+            _logoPictureBox = new PictureBox
             {
-                Text = "Company Name",
-                Font = ThemeHelper.FontBold,
-                ForeColor = ThemeHelper.TextPrimary,
-                AutoSize = true,
-                Location = new Point(24, 56),
-                BackColor = Color.Transparent
+                Dock      = DockStyle.Fill,
+                SizeMode  = PictureBoxSizeMode.Zoom,
+                BackColor = Color.Transparent,
+                Visible   = false
             };
-            card.Controls.Add(lblCo);
+            logoPanel.Controls.Add(_logoPictureBox);
+            _logoPictureBox.BringToFront();
 
-            txtCompany = MakeTextBox(card, 24, 80, 490);
+            var btnUploadLogo = new Button
+            {
+                Text     = "Upload logo",
+                Location = new Point(92, 56),
+                Size     = new Size(124, 32)
+            };
+            StyleGrayBtn(btnUploadLogo);
+            btnUploadLogo.Font = new Font("Segoe UI", 8.5f);
+            btnUploadLogo.Click += BtnUploadLogo_Click;
+            companyCard.Controls.Add(btnUploadLogo);
+
+            companyCard.Controls.Add(new Label
+            {
+                Text        = "PNG or JPG, shown on labels and reports.",
+                Font        = new Font("Segoe UI", 8f),
+                ForeColor   = SubtitleColor,
+                AutoSize    = true,
+                MaximumSize = new Size(companyW - 110, 0),
+                Location    = new Point(92, 94),
+                BackColor   = Color.Transparent
+            });
+
+            // Company name
+            companyCard.Controls.Add(new Label
+            {
+                Text      = "Company name",
+                Font      = ThemeHelper.FontBold,
+                ForeColor = ThemeHelper.TextPrimary,
+                AutoSize  = true,
+                Location  = new Point(22, 130),
+                BackColor = Color.Transparent
+            });
+            txtCompany = MakeTextBox(companyCard, 22, 154, companyW - 44);
             txtCompany.TextChanged += (s, e) => UpdateSaveButtonState();
 
-            var lblHint = new Label
+            companyCard.Controls.Add(new Label
             {
-                Text = "Appears on printed labels, reports, and exported files.",
-                Font = new Font("Segoe UI", 9f),
-                ForeColor = SubtitleColor,
-                AutoSize = true,
-                Location = new Point(24, 128),
-                BackColor = Color.Transparent
-            };
-            card.Controls.Add(lblHint);
+                Text        = "Appears on printed labels, reports, and exported files.",
+                Font        = new Font("Segoe UI", 8.5f),
+                ForeColor   = SubtitleColor,
+                AutoSize    = true,
+                MaximumSize = new Size(companyW - 44, 0),
+                Location    = new Point(22, 204),
+                BackColor   = Color.Transparent
+            });
 
-            btnSave = new Button
+            // Save / Discard footer bar
+            var saveBar = new Panel
             {
-                Text = "💾  Save changes",
-                Location = new Point(24, 164),
-                Size = new Size(160, 38)
+                Dock      = DockStyle.Bottom,
+                Height    = 54,
+                BackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(28, 32, 38) : Color.FromArgb(248, 250, 252)
             };
-            StyleGreenBtn(btnSave);
-            btnSave.Click += btnSave_Click;
-            card.Controls.Add(btnSave);
+            saveBar.Paint += (s, e) =>
+            {
+                using var pen = new Pen(SidebarDivider, 1f);
+                e.Graphics.DrawLine(pen, 0, 0, saveBar.Width, 0);
+            };
+            companyCard.Controls.Add(saveBar);
 
-            btnReset = new Button
-            {
-                Text = "↺  Reset",
-                Location = new Point(196, 164),
-                Size = new Size(120, 38)
-            };
-            StyleGrayBtn(btnReset);
-            btnReset.Click += btnReset_Click;
-            card.Controls.Add(btnReset);
+            _btnSaveGeneral = new Button { Text = "Save changes", Location = new Point(22, 10), Size = new Size(136, 34) };
+            StyleGreenBtn(_btnSaveGeneral);
+            _btnSaveGeneral.Click += btnSave_Click;
+            saveBar.Controls.Add(_btnSaveGeneral);
+
+            _btnDiscardGeneral = new Button { Text = "Discard", Location = new Point(168, 10), Size = new Size(92, 34) };
+            StyleGrayBtn(_btnDiscardGeneral);
+            _btnDiscardGeneral.Click += btnReset_Click;
+            saveBar.Controls.Add(_btnDiscardGeneral);
 
             _lblSavedPill = new Label
             {
-                Text = "✓ Saved",
-                Font = ThemeHelper.FontBold,
+                Text      = "✓ Saved",
+                Font      = ThemeHelper.FontBold,
                 ForeColor = ThemeHelper.Success,
-                AutoSize = true,
-                Location = new Point(330, 174),
+                AutoSize  = true,
+                Location  = new Point(272, 17),
                 BackColor = Color.Transparent,
-                Visible = false
+                Visible   = false
             };
-            card.Controls.Add(_lblSavedPill);
+            saveBar.Controls.Add(_lblSavedPill);
 
-            // ═══ Card 2: System ═══
+            // ─── System & Backup card ─────────────────────────────
             var sysCard = new Panel
             {
-                Location = new Point(40, 364 + headerDelta),
-                Size = new Size(560, 208),
+                Location  = new Point(sysX, topRowY),
+                Size      = new Size(sysW, topCardH),
                 BackColor = ThemeHelper.CardBg
             };
             ApplyCardStyle(outer, sysCard);
             outer.Controls.Add(sysCard);
 
-            var lblSysTitle = new Label
+            sysCard.Controls.Add(new Label
             {
-                Text = "System",
-                Font = new Font("Segoe UI Semibold", 11f),
-                ForeColor = ThemeHelper.TextPrimary,
-                AutoSize = true,
-                Location = new Point(24, 20),
+                Text        = "System & backup",
+                UseMnemonic = false,
+                Font        = new Font("Segoe UI Semibold", 11f),
+                ForeColor   = ThemeHelper.TextPrimary,
+                AutoSize    = true,
+                Location    = new Point(22, 18),
+                BackColor   = Color.Transparent
+            });
+
+            _lblConnStatusDot = new Label
+            {
+                Text      = "● Database connected",
+                Font      = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(22, 163, 74),
+                AutoSize  = true,
                 BackColor = Color.Transparent
             };
-            sysCard.Controls.Add(lblSysTitle);
+            _lblConnStatusDot.Location = new Point(sysW - _lblConnStatusDot.PreferredWidth - 22, 20);
+            sysCard.Controls.Add(_lblConnStatusDot);
 
-            var lblSysSubtitle = MakeSubtitle("Application version, database connection, and backups.", 24, 44);
-            sysCard.Controls.Add(lblSysSubtitle);
+            // Info rows (left caption, right-aligned value with ellipsis)
+            int ry = 54;
+            const int valX = 155;
+            int valW = sysW - valX - 22;
 
-            string appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
-
-            sysCard.Controls.Add(MakeSysInfoLabel("App version", appVersion, 24, 66));
-
-            _lblDbValue = MakeSysInfoValueLabel("", 220, 66, 300);
-            sysCard.Controls.Add(MakeSysInfoLabel("Database", "", 220, 66, hideValue: true));
-            sysCard.Controls.Add(_lblDbValue);
-
-            _lblLastBackupValue = MakeSysInfoValueLabel(FormatLastBackup(), 24, 106, 180);
-            sysCard.Controls.Add(MakeSysInfoLabel("Last backup", "", 24, 106, hideValue: true));
-            sysCard.Controls.Add(_lblLastBackupValue);
-
-
-            var divider = new Panel
+            Label AddSysRow(string caption, string initialVal, Color? valColor = null)
             {
-                Location = new Point(24, 142),
-                Size = new Size(512, 1),
+                sysCard.Controls.Add(new Label
+                {
+                    Text      = caption,
+                    Font      = new Font("Segoe UI", 8.5f),
+                    ForeColor = ThemeHelper.TextSecondary,
+                    AutoSize  = true,
+                    Location  = new Point(22, ry + 2),
+                    BackColor = Color.Transparent
+                });
+                var valLbl = new Label
+                {
+                    Text         = initialVal,
+                    UseMnemonic  = false,
+                    Font         = new Font("Segoe UI Semibold", 8.5f),
+                    ForeColor    = valColor ?? ThemeHelper.TextPrimary,
+                    AutoSize     = false,
+                    Location     = new Point(valX, ry),
+                    Size         = new Size(valW, 22),
+                    TextAlign    = ContentAlignment.MiddleRight,
+                    AutoEllipsis = true,
+                    BackColor    = Color.Transparent
+                };
+                sysCard.Controls.Add(valLbl);
+                ry += 28;
+                return valLbl;
+            }
+
+            string appVer = System.Reflection.Assembly.GetExecutingAssembly()
+                .GetName().Version?.ToString(3) ?? "1.0.0";
+            AddSysRow("Application version", appVer);
+            _lblDbValue = AddSysRow("Database", "—");
+            _lblLastBackupValue = AddSysRow("Last backup", FormatLastBackup(),
+                _lastBackupTime.HasValue ? ThemeHelper.TextPrimary : Color.FromArgb(217, 119, 6));
+            _lblRecordCounts = AddSysRow("Records", "Loading...");
+
+            ry += 6;
+            sysCard.Controls.Add(new Panel
+            {
+                Location  = new Point(22, ry),
+                Size      = new Size(sysW - 44, 1),
                 BackColor = SidebarDivider
-            };
-            sysCard.Controls.Add(divider);
+            });
+            ry += 14;
 
-            var btnBackupDb = new Button
+            var btnBackupNow = new Button
             {
-                Text = "🗄  Backup database",
-                Location = new Point(24, 158),
-                Size = new Size(190, 38)
+                Text     = "Back up now",
+                Location = new Point(22, ry),
+                Size     = new Size(136, 36)
             };
-            StyleGrayBtn(btnBackupDb);
-            btnBackupDb.Click += BtnBackupDb_Click;
-            sysCard.Controls.Add(btnBackupDb);
+            StyleGreenBtn(btnBackupNow);
+            btnBackupNow.Click += BtnBackupDb_Click;
+            sysCard.Controls.Add(btnBackupNow);
 
-            var btnRestoreDb = new Button
+            var btnRestoreFile = new Button
             {
-                Text = "⇧  Restore from file",
-                Location = new Point(224, 158),
-                Size = new Size(190, 38)
+                Text     = "Restore from file",
+                Location = new Point(168, ry),
+                Size     = new Size(154, 36)
             };
-            StyleGrayBtn(btnRestoreDb);
-            btnRestoreDb.Click += BtnRestoreDb_Click;
-            sysCard.Controls.Add(btnRestoreDb);
+            StyleGrayBtn(btnRestoreFile);
+            btnRestoreFile.Click += BtnRestoreDb_Click;
+            sysCard.Controls.Add(btnRestoreFile);
+            ry += 50;
 
-            // ═══ Card 3: Danger zone ═══
-            var dangerCard = new Panel
+            sysCard.Controls.Add(new Label
             {
-                Location = new Point(40, 588 + headerDelta),
-                Size = new Size(560, 156),
-                BackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(45, 30, 30) : Color.FromArgb(255, 248, 248)
-            };
-            ApplyCardStyle(outer, dangerCard, borderColor: Color.FromArgb(252, 165, 165));
-            outer.Controls.Add(dangerCard);
-
-            var lblDangerTitle = new Label
-            {
-                Text = "⚠  Danger Zone",
-                Font = new Font("Segoe UI Semibold", 11f),
-                ForeColor = ThemeHelper.Danger,
-                AutoSize = true,
-                Location = new Point(24, 20),
+                Text      = "Automatic daily backup",
+                Font      = ThemeHelper.FontBold,
+                ForeColor = ThemeHelper.TextPrimary,
+                AutoSize  = true,
+                Location  = new Point(22, ry),
                 BackColor = Color.Transparent
-            };
-            dangerCard.Controls.Add(lblDangerTitle);
-
-            var lblDangerHint = new Label
+            });
+            sysCard.Controls.Add(new Label
             {
-                Text = "These actions are destructive and cannot be undone. Proceed carefully.",
-                Font = new Font("Segoe UI", 9f),
+                Text      = "02:00, keep last 7",
+                Font      = new Font("Segoe UI", 8f),
                 ForeColor = SubtitleColor,
-                AutoSize = true,
-                Location = new Point(24, 50),
+                AutoSize  = true,
+                Location  = new Point(22, ry + 19),
+                BackColor = Color.Transparent
+            });
+
+            _chkAutoDailyBackup = new ToggleSwitch
+            {
+                Location = new Point(sysW - 68, ry + 4),
+                Size     = new Size(46, 24),
+                Checked  = false
+            };
+            _chkAutoDailyBackup.CheckedChanged += (s, e) => UpdateSaveButtonState();
+            _settingsToolTip.SetToolTip(_chkAutoDailyBackup, "Toggle automatic daily backup at 02:00 (keeps last 7 backups)");
+            sysCard.Controls.Add(_chkAutoDailyBackup);
+
+            // ══════════════════════════════════════════════════════
+            //  DANGER ZONE (full-width below both cards)
+            // ══════════════════════════════════════════════════════
+            int dangerY           = topRowY + topCardH + 22;
+            const int dangerW     = companyW + gap + sysW; // 940px
+            const int dangerLeftW = 544;
+            int dangerRightW      = dangerW - dangerLeftW - 24; // 372px
+
+            var dangerOuter = new Panel
+            {
+                Location  = new Point(leftX, dangerY),
+                Size      = new Size(dangerW, 500),
+                BackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(28, 22, 22) : Color.FromArgb(255, 250, 250)
+            };
+            ApplyCardStyle(outer, dangerOuter, borderColor: Color.FromArgb(254, 202, 202));
+            outer.Controls.Add(dangerOuter);
+
+            dangerOuter.Controls.Add(new Label
+            {
+                Text      = "Danger zone",
+                Font      = new Font("Segoe UI Semibold", 11.5f),
+                ForeColor = Color.FromArgb(220, 38, 38),
+                AutoSize  = true,
+                Location  = new Point(22, 18),
+                BackColor = Color.Transparent
+            });
+            dangerOuter.Controls.Add(new Label
+            {
+                Text      = "Destructive actions. A backup is recommended first.",
+                Font      = new Font("Segoe UI", 8.5f),
+                ForeColor = SubtitleColor,
+                AutoSize  = false,
+                Size      = new Size(dangerRightW, 20),
+                Location  = new Point(dangerW - dangerRightW - 22, 20),
+                TextAlign = ContentAlignment.MiddleRight,
+                BackColor = Color.Transparent
+            });
+
+            // ── Left side: checkbox grid ──────────────────────────
+            dangerOuter.Controls.Add(new Label
+            {
+                Text      = "Choose what to delete",
+                Font      = ThemeHelper.FontBold,
+                ForeColor = ThemeHelper.TextPrimary,
+                AutoSize  = true,
+                Location  = new Point(22, 50),
+                BackColor = Color.Transparent
+            });
+
+            var lnkSelectAll = new Button
+            {
+                Text      = "Select all",
+                Font      = new Font("Segoe UI Semibold", 8f),
+                ForeColor = ThemeHelper.Accent,
+                BackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(36, 42, 36) : Color.FromArgb(240, 253, 244),
+                FlatStyle = FlatStyle.Flat,
+                Location  = new Point(dangerLeftW - 160, 44),
+                Size      = new Size(86, 28),
+                Padding   = new Padding(0),
+                Cursor    = Cursors.Hand
+            };
+            lnkSelectAll.FlatAppearance.BorderSize  = 1;
+            lnkSelectAll.FlatAppearance.BorderColor = ThemeHelper.IsDarkMode ? Color.FromArgb(60, 110, 60) : Color.FromArgb(187, 247, 208);
+            lnkSelectAll.FlatAppearance.MouseOverBackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(46, 56, 46) : Color.FromArgb(220, 252, 231);
+            _settingsToolTip.SetToolTip(lnkSelectAll, "Select all categories for deletion");
+            dangerOuter.Controls.Add(lnkSelectAll);
+
+            var lnkClear = new Button
+            {
+                Text      = "Clear",
+                Font      = new Font("Segoe UI Semibold", 8f),
+                ForeColor = ThemeHelper.TextSecondary,
+                BackColor = ThemeHelper.CardBg,
+                FlatStyle = FlatStyle.Flat,
+                Location  = new Point(dangerLeftW - 68, 44),
+                Size      = new Size(62, 28),
+                Padding   = new Padding(0),
+                Cursor    = Cursors.Hand
+            };
+            lnkClear.FlatAppearance.BorderSize  = 1;
+            lnkClear.FlatAppearance.BorderColor = ThemeHelper.InputBorder;
+            lnkClear.FlatAppearance.MouseOverBackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(50, 54, 62) : Color.FromArgb(241, 245, 249);
+            _settingsToolTip.SetToolTip(lnkClear, "Clear all selected categories");
+            dangerOuter.Controls.Add(lnkClear);
+
+            int eqCount = 0, empCount = 0, logCount = 0;
+            try
+            {
+                using var db = new InventoryDbContext();
+                eqCount  = db.Equipment.Count();
+                empCount = db.Employees.Count();
+                logCount = db.EquipmentLogs.Count();
+            }
+            catch { }
+
+            int gx = 22, gy = 78;
+            const int cellW = 258, cellH = 74;
+            int col = 0;
+
+            CheckBox MakeDangerCheckBox(string title, string subtitle, int count, bool highlight)
+            {
+                int cx = gx + col * cellW;
+                int cardW = cellW - 12;
+                int cardH = cellH - 8;
+
+                var itemCard = new Panel
+                {
+                    Location  = new Point(cx, gy),
+                    Size      = new Size(cardW, cardH),
+                    BackColor = ThemeHelper.CardBg,
+                    Cursor    = Cursors.Hand
+                };
+                dangerOuter.Controls.Add(itemCard);
+
+                var chk = new CheckBox
+                {
+                    Text      = "",
+                    Location  = new Point(12, (cardH - 16) / 2),
+                    Size      = new Size(16, 16),
+                    BackColor = Color.Transparent,
+                    Cursor    = Cursors.Hand
+                };
+                itemCard.Controls.Add(chk);
+
+                itemCard.Paint += (s, e) =>
+                {
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    using var path = RoundedPath(new Rectangle(0, 0, itemCard.Width - 1, itemCard.Height - 1), 8);
+                    itemCard.Region = new Region(path);
+                    Color borderCol = chk.Checked
+                        ? Color.FromArgb(239, 68, 68)
+                        : (ThemeHelper.IsDarkMode ? Color.FromArgb(65, 50, 50) : Color.FromArgb(243, 214, 214));
+                    using var pen = new Pen(borderCol, chk.Checked ? 1.5f : 1f);
+                    e.Graphics.DrawPath(pen, path);
+                };
+
+                int badgeReserve = count > 0 ? 48 : 10;
+                var lblTitle = new Label
+                {
+                    Text         = title,
+                    UseMnemonic  = false,
+                    Font         = ThemeHelper.FontBold,
+                    ForeColor    = highlight ? Color.FromArgb(220, 38, 38) : ThemeHelper.TextPrimary,
+                    AutoSize     = false,
+                    Location     = new Point(34, 7),
+                    Size         = new Size(cardW - 34 - badgeReserve, 22),
+                    AutoEllipsis = true,
+                    BackColor    = Color.Transparent,
+                    Cursor       = Cursors.Hand
+                };
+                itemCard.Controls.Add(lblTitle);
+
+                if (count > 0)
+                {
+                    var badge = new Label
+                    {
+                        Text      = count.ToString(),
+                        Font      = new Font("Segoe UI", 7.5f, FontStyle.Bold),
+                        ForeColor = Color.FromArgb(185, 28, 28),
+                        BackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(70, 30, 30) : Color.FromArgb(254, 226, 226),
+                        AutoSize  = true,
+                        Location  = new Point(cardW - 44, 8),
+                        Padding   = new Padding(5, 1, 5, 1),
+                        Cursor    = Cursors.Hand
+                    };
+                    itemCard.Controls.Add(badge);
+                    badge.Left = cardW - badge.PreferredWidth - 10;
+                    badge.Click += (s, e) => chk.Checked = !chk.Checked;
+                }
+
+                string fullTip = string.IsNullOrEmpty(subtitle) ? title : $"{title}: {subtitle}";
+                _settingsToolTip.SetToolTip(itemCard, fullTip);
+                _settingsToolTip.SetToolTip(chk, fullTip);
+                _settingsToolTip.SetToolTip(lblTitle, fullTip);
+
+                if (!string.IsNullOrEmpty(subtitle))
+                {
+                    var lblSub = new Label
+                    {
+                        Text        = subtitle,
+                        UseMnemonic = false,
+                        Font        = new Font("Segoe UI", 7.5f),
+                        ForeColor   = SubtitleColor,
+                        AutoSize    = false,
+                        Location    = new Point(34, 28),
+                        Size        = new Size(cardW - 42, 32),
+                        BackColor   = Color.Transparent,
+                        Cursor      = Cursors.Hand
+                    };
+                    itemCard.Controls.Add(lblSub);
+                    _settingsToolTip.SetToolTip(lblSub, fullTip);
+                    lblSub.Click += (s, e) => chk.Checked = !chk.Checked;
+                }
+
+                itemCard.Click += (s, e) => chk.Checked = !chk.Checked;
+                lblTitle.Click += (s, e) => chk.Checked = !chk.Checked;
+                chk.CheckedChanged += (s, e) =>
+                {
+                    itemCard.BackColor = chk.Checked
+                        ? (ThemeHelper.IsDarkMode ? Color.FromArgb(55, 28, 28) : Color.FromArgb(254, 242, 242))
+                        : ThemeHelper.CardBg;
+                    itemCard.Invalidate();
+                };
+
+                col++;
+                if (col == 2) { col = 0; gy += cellH; }
+                return chk;
+            }
+
+            _chkDelEquipment    = MakeDangerCheckBox("Equipment",             "Also removes its QR codes, allocations and history", eqCount,  false);
+            _chkDelEmployees    = MakeDangerCheckBox("Employees",             "Their allocations become unassigned",                empCount, false);
+            _chkDelLocations    = MakeDangerCheckBox("Locations",             "Equipment loses its location",                       0,        false);
+            _chkDelAllocations  = MakeDangerCheckBox("Allocations & returns", "All requests, approvals and returns",                0,        false);
+            _chkDelTransfers    = MakeDangerCheckBox("Transfers",             "Transfer records only",                              0,        false);
+            _chkDelCheckInOut   = MakeDangerCheckBox("Check in/out records",  "Scan history only",                                  0,        false);
+            _chkDelMaintenance  = MakeDangerCheckBox("Maintenance records",   "Repair history only",                                0,        false);
+            _chkDelLogs         = MakeDangerCheckBox("Logs",                  "Audit trail — cannot be recovered",                  logCount, true);
+            _chkDelCategories   = MakeDangerCheckBox("Categories",            "Equipment keeps its category name",                  0,        false);
+            _chkDelDeletedItems = MakeDangerCheckBox("Deleted Items",         "Empties the recycle bin",                            0,        false);
+
+            if (col == 1) gy += cellH;
+
+            var allDangerChecks = new[] { _chkDelEquipment, _chkDelEmployees, _chkDelLocations,
+                _chkDelAllocations, _chkDelTransfers, _chkDelCheckInOut,
+                _chkDelMaintenance, _chkDelLogs, _chkDelCategories, _chkDelDeletedItems };
+
+            lnkSelectAll.Click += (s, e) => { foreach (var c in allDangerChecks) c.Checked = true; };
+            lnkClear.Click     += (s, e) => { foreach (var c in allDangerChecks) c.Checked = false; };
+
+            // ── Right side: options panel ─────────────────────────
+            int rpX = dangerLeftW + 10;
+            int optW = dangerW - rpX - 22;
+
+            var vdivider = new Panel
+            {
+                Location  = new Point(dangerLeftW, 50),
+                Size      = new Size(1, 380),
+                BackColor = Color.FromArgb(254, 202, 202)
+            };
+            dangerOuter.Controls.Add(vdivider);
+
+            dangerOuter.Controls.Add(new Label
+            {
+                Text      = "Options",
+                Font      = new Font("Segoe UI Semibold", 10.5f),
+                ForeColor = ThemeHelper.TextPrimary,
+                AutoSize  = true,
+                Location  = new Point(rpX, 48),
+                BackColor = Color.Transparent
+            });
+
+            var backupFirstRow = new Panel
+            {
+                Location  = new Point(rpX, 78),
+                Size      = new Size(optW, 50),
+                BackColor = ThemeHelper.CardBg
+            };
+            backupFirstRow.Paint += (s, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using var path = RoundedPath(new Rectangle(0, 0, backupFirstRow.Width - 1, backupFirstRow.Height - 1), 8);
+                backupFirstRow.Region = new Region(path);
+                using var pen = new Pen(SidebarDivider, 1f);
+                e.Graphics.DrawPath(pen, path);
+            };
+            dangerOuter.Controls.Add(backupFirstRow);
+
+            backupFirstRow.Controls.Add(new Label
+            {
+                Text      = "Back up first",
+                Font      = ThemeHelper.FontBold,
+                ForeColor = ThemeHelper.TextPrimary,
+                AutoSize  = true,
+                Location  = new Point(12, 8),
+                BackColor = Color.Transparent
+            });
+            backupFirstRow.Controls.Add(new Label
+            {
+                Text      = "Saves a restore point before deleting",
+                Font      = new Font("Segoe UI", 7.5f),
+                ForeColor = SubtitleColor,
+                AutoSize  = true,
+                Location  = new Point(12, 27),
+                BackColor = Color.Transparent
+            });
+
+            _chkBackupFirst = new ToggleSwitch
+            {
+                Location = new Point(optW - 58, 13),
+                Size     = new Size(46, 24),
+                Checked  = true
+            };
+            _settingsToolTip.SetToolTip(_chkBackupFirst, "Automatically create a restore point before deleting any data");
+            backupFirstRow.Controls.Add(_chkBackupFirst);
+
+            // Segmented slider: Move to Deleted Items | Delete permanently
+            int rpy = 138;
+            _dangerDeletePermanent = false;
+            var segTrack = new Panel
+            {
+                Location  = new Point(rpX, rpy),
+                Size      = new Size(optW, 38),
+                BackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(40, 44, 52) : Color.FromArgb(241, 245, 249),
+                Padding   = new Padding(3)
+            };
+            segTrack.Paint += (s, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using var path = RoundedPath(new Rectangle(0, 0, segTrack.Width - 1, segTrack.Height - 1), 8);
+                segTrack.Region = new Region(path);
+                using var pen = new Pen(SidebarDivider, 1f);
+                e.Graphics.DrawPath(pen, path);
+            };
+            dangerOuter.Controls.Add(segTrack);
+
+            int segW = (optW - 8) / 2;
+            var btnSegMove = new Button
+            {
+                Text      = "Move to Deleted Items",
+                Location  = new Point(3, 3),
+                Size      = new Size(segW, 32),
+                FlatStyle = FlatStyle.Flat,
+                Font      = new Font("Segoe UI Semibold", 8.25f),
+                Cursor    = Cursors.Hand
+            };
+            btnSegMove.FlatAppearance.BorderSize = 0;
+            _settingsToolTip.SetToolTip(btnSegMove, "Soft-delete supported items (Equipment, Employees) so they can be restored from Deleted Items");
+            segTrack.Controls.Add(btnSegMove);
+
+            var btnSegPerm = new Button
+            {
+                Text      = "Delete permanently",
+                Location  = new Point(segW + 5, 3),
+                Size      = new Size(optW - segW - 8, 32),
+                FlatStyle = FlatStyle.Flat,
+                Font      = new Font("Segoe UI", 8.25f),
+                Cursor    = Cursors.Hand
+            };
+            btnSegPerm.FlatAppearance.BorderSize = 0;
+            _settingsToolTip.SetToolTip(btnSegPerm, "Permanently erase selected records from the database (cannot be undone)");
+            segTrack.Controls.Add(btnSegPerm);
+
+            rpy += 44;
+            var lblModeNote = new Label
+            {
+                Text      = "Recoverable for 30 days. Logs and Deleted Items are always permanent.",
+                Font      = new Font("Segoe UI", 8f),
+                ForeColor = SubtitleColor,
+                AutoSize  = false,
+                Size      = new Size(optW, 32),
+                Location  = new Point(rpX, rpy),
                 BackColor = Color.Transparent
             };
-            dangerCard.Controls.Add(lblDangerHint);
+            _settingsToolTip.SetToolTip(lblModeNote, lblModeNote.Text);
+            dangerOuter.Controls.Add(lblModeNote);
 
-            var btnClearLogs = new Button
+            void UpdateDeleteModeSlider()
             {
-                Text = "🗑  Clear all logs",
-                Location = new Point(24, 90),
-                Size = new Size(160, 38)
-            };
-            StyleDangerOutlineBtn(btnClearLogs);
-            btnClearLogs.Click += BtnClearLogs_Click;
-            dangerCard.Controls.Add(btnClearLogs);
+                if (!_dangerDeletePermanent)
+                {
+                    btnSegMove.BackColor = ThemeHelper.CardBg;
+                    btnSegMove.ForeColor = ThemeHelper.TextPrimary;
+                    btnSegMove.Font      = new Font("Segoe UI Semibold", 8.25f);
+                    btnSegPerm.BackColor = Color.Transparent;
+                    btnSegPerm.ForeColor = ThemeHelper.TextSecondary;
+                    btnSegPerm.Font      = new Font("Segoe UI", 8.25f);
+                    lblModeNote.Text     = "Recoverable for 30 days. Logs and Deleted Items are always permanent.";
+                    if (_btnDeleteSelected != null) _btnDeleteSelected.Text = "Move selected to Deleted Items...";
+                }
+                else
+                {
+                    btnSegMove.BackColor = Color.Transparent;
+                    btnSegMove.ForeColor = ThemeHelper.TextSecondary;
+                    btnSegMove.Font      = new Font("Segoe UI", 8.25f);
+                    btnSegPerm.BackColor = ThemeHelper.Danger;
+                    btnSegPerm.ForeColor = Color.White;
+                    btnSegPerm.Font      = new Font("Segoe UI Semibold", 8.25f);
+                    lblModeNote.Text     = "Permanent erasure: selected records will be wiped immediately and cannot be recovered.";
+                    if (_btnDeleteSelected != null) _btnDeleteSelected.Text = "Delete selected permanently...";
+                }
+                _settingsToolTip.SetToolTip(lblModeNote, lblModeNote.Text);
+            }
 
-            var btnResetData = new Button
+            btnSegMove.Click += (s, e) => { _dangerDeletePermanent = false; UpdateDeleteModeSlider(); };
+            btnSegPerm.Click += (s, e) => { _dangerDeletePermanent = true;  UpdateDeleteModeSlider(); };
+            UpdateDeleteModeSlider();
+
+            rpy += 38;
+
+            _lblDangerPreview = new Label
             {
-                Text = "⚠  Reset application data",
-                Location = new Point(196, 90),
-                Size = new Size(220, 38)
+                Text      = "No items selected",
+                Font      = new Font("Segoe UI", 8.5f),
+                ForeColor = SubtitleColor,
+                Location  = new Point(rpX, rpy),
+                Size      = new Size(optW, 44),
+                TextAlign = ContentAlignment.MiddleLeft,
+                BackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(40, 32, 32) : Color.FromArgb(255, 247, 237),
+                Padding   = new Padding(10, 6, 10, 6)
             };
-            StyleDangerOutlineBtn(btnResetData);
-            btnResetData.Click += BtnResetAppData_Click;
-            dangerCard.Controls.Add(btnResetData);
+            _lblDangerPreview.Paint += (s, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using var path = RoundedPath(new Rectangle(0, 0, _lblDangerPreview.Width - 1, _lblDangerPreview.Height - 1), 6);
+                _lblDangerPreview.Region = new Region(path);
+                using var pen = new Pen(Color.FromArgb(254, 215, 170), 1f);
+                e.Graphics.DrawPath(pen, path);
+            };
+            dangerOuter.Controls.Add(_lblDangerPreview);
+            rpy += 54;
+
+            foreach (var c in allDangerChecks)
+                c.CheckedChanged += (s, e) => RefreshDangerPreview();
+
+            dangerOuter.Controls.Add(new Label
+            {
+                Text      = "Type CONFIRM",
+                Font      = ThemeHelper.FontBold,
+                ForeColor = ThemeHelper.TextPrimary,
+                AutoSize  = true,
+                Location  = new Point(rpX, rpy),
+                BackColor = Color.Transparent
+            });
+            rpy += 20;
+            _txtDangerConfirm = MakeTextBox(dangerOuter, rpX, rpy, optW, "CONFIRM");
+            rpy += 48;
+
+            dangerOuter.Controls.Add(new Label
+            {
+                Text      = "Your password",
+                Font      = ThemeHelper.FontBold,
+                ForeColor = ThemeHelper.TextPrimary,
+                AutoSize  = true,
+                Location  = new Point(rpX, rpy),
+                BackColor = Color.Transparent
+            });
+            rpy += 20;
+            _txtDangerPassword = MakeTextBox(dangerOuter, rpX, rpy, optW, "••••••••");
+            _txtDangerPassword.UseSystemPasswordChar = true;
+            rpy += 50;
+
+            _btnDeleteSelected = new Button
+            {
+                Text     = "Delete selected...",
+                Location = new Point(rpX, rpy),
+                Size     = new Size(optW, 38)
+            };
+            StyleRedBtn(_btnDeleteSelected);
+            _btnDeleteSelected.Click += BtnDeleteSelected_Click;
+            dangerOuter.Controls.Add(_btnDeleteSelected);
+
+            int dangerH = Math.Max(rpy + 56, gy + 20);
+            dangerOuter.Height = dangerH;
+            vdivider.Height = dangerH - 70;
+
+            // ── Reset application footer ──────────────────────────
+            int resetY = dangerY + dangerH + 20;
+            var resetRow = new Panel
+            {
+                Location  = new Point(leftX, resetY),
+                Size      = new Size(dangerW, 64),
+                BackColor = ThemeHelper.CardBg
+            };
+            ApplyCardStyle(outer, resetRow);
+            outer.Controls.Add(resetRow);
+
+            resetRow.Controls.Add(new Label
+            {
+                Text      = "Reset application",
+                Font      = ThemeHelper.FontBold,
+                ForeColor = ThemeHelper.TextPrimary,
+                AutoSize  = true,
+                Location  = new Point(22, 12),
+                BackColor = Color.Transparent
+            });
+            resetRow.Controls.Add(new Label
+            {
+                Text      = "Restores factory defaults, including users and settings.",
+                Font      = new Font("Segoe UI", 8.5f),
+                ForeColor = SubtitleColor,
+                AutoSize  = true,
+                Location  = new Point(22, 34),
+                BackColor = Color.Transparent
+            });
+
+            var btnResetApp = new Button
+            {
+                Text     = "Reset application...",
+                Location = new Point(dangerW - 214, 14),
+                Size     = new Size(192, 36),
+                Padding  = new Padding(0)
+            };
+            StyleDangerOutlineBtn(btnResetApp);
+            btnResetApp.Click += BtnResetAppData_Click;
+            resetRow.Controls.Add(btnResetApp);
+
+            outer.AutoScrollMinSize = new Size(0, resetY + 86);
 
             return outer;
+        }
+
+        // ── Danger zone helpers ───────────────────────────────────────────
+        private void RefreshDangerPreview()
+        {
+            var selected = new List<string>();
+            if (_chkDelEquipment?.Checked == true)    selected.Add("Equipment");
+            if (_chkDelEmployees?.Checked == true)    selected.Add("Employees");
+            if (_chkDelLocations?.Checked == true)    selected.Add("Locations");
+            if (_chkDelAllocations?.Checked == true)  selected.Add("Allocations");
+            if (_chkDelTransfers?.Checked == true)    selected.Add("Transfers");
+            if (_chkDelCheckInOut?.Checked == true)   selected.Add("Check in/out");
+            if (_chkDelMaintenance?.Checked == true)  selected.Add("Maintenance");
+            if (_chkDelLogs?.Checked == true)         selected.Add("Logs");
+            if (_chkDelCategories?.Checked == true)   selected.Add("Categories");
+            if (_chkDelDeletedItems?.Checked == true) selected.Add("Deleted Items");
+
+            if (_lblDangerPreview == null) return;
+
+            if (selected.Count == 0)
+            {
+                _lblDangerPreview.Text      = "No items selected";
+                _lblDangerPreview.ForeColor = SubtitleColor;
+            }
+            else
+            {
+                _lblDangerPreview.Text = $"{selected.Count} selected: {string.Join(", ", selected)}";
+                bool hasLogs = _chkDelLogs?.Checked == true;
+                _lblDangerPreview.ForeColor = hasLogs
+                    ? Color.FromArgb(185, 28, 28)
+                    : Color.FromArgb(146, 64, 14);
+            }
+            _settingsToolTip.SetToolTip(_lblDangerPreview, _lblDangerPreview.Text);
+        }
+
+        private void BtnUploadLogo_Click(object? sender, EventArgs e)
+        {
+            using var ofd = new OpenFileDialog
+            {
+                Title  = "Select Company Logo",
+                Filter = "Image Files|*.png;*.jpg;*.jpeg;*.bmp;*.gif|PNG|*.png|JPG|*.jpg;*.jpeg"
+            };
+            if (ofd.ShowDialog() != DialogResult.OK) return;
+            try
+            {
+                var img = Image.FromFile(ofd.FileName);
+                _logoPictureBox.Image   = img;
+                _logoPictureBox.Visible = true;
+                _lblLogoInitial.Visible = false;
+
+                using var ms = new MemoryStream();
+                img.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                _pendingLogoBase64 = Convert.ToBase64String(ms.ToArray());
+                UpdateSaveButtonState();
+            }
+            catch (Exception ex)
+            {
+                ShowSettingsToast("Could not load image: " + ex.Message, ToastType.Error);
+            }
+        }
+
+        private void BtnDeleteSelected_Click(object? sender, EventArgs e)
+        {
+            ExecuteDangerZoneDelete(permanent: _dangerDeletePermanent);
+        }
+
+        private void ExecuteDangerZoneDelete(bool permanent)
+        {
+            var selected = new List<(string Name, CheckBox Chk)>
+            {
+                ("Equipment",          _chkDelEquipment),
+                ("Employees",          _chkDelEmployees),
+                ("Locations",          _chkDelLocations),
+                ("Allocations",        _chkDelAllocations),
+                ("Transfers",          _chkDelTransfers),
+                ("Check in/out",       _chkDelCheckInOut),
+                ("Maintenance",        _chkDelMaintenance),
+                ("Logs",               _chkDelLogs),
+                ("Categories",         _chkDelCategories),
+                ("Deleted Items",      _chkDelDeletedItems),
+            }.Where(x => x.Chk?.Checked == true).ToList();
+
+            if (selected.Count == 0)
+            {
+                ShowSettingsToast("No categories selected.", ToastType.Warning);
+                return;
+            }
+
+            // Validate CONFIRM
+            if (_txtDangerConfirm?.Text?.Trim() != "CONFIRM")
+            {
+                ShowSettingsToast("Type CONFIRM in the confirmation box to proceed.", ToastType.Warning);
+                return;
+            }
+
+            // Validate password
+            string enteredPwd = _txtDangerPassword?.Text ?? "";
+            if (string.IsNullOrWhiteSpace(enteredPwd))
+            {
+                ShowSettingsToast("Enter your password to confirm.", ToastType.Warning);
+                return;
+            }
+            if (!AuthService.VerifyCurrentPassword(enteredPwd))
+            {
+                ShowSettingsToast("Incorrect password.", ToastType.Error);
+                return;
+            }
+
+            string action = permanent ? "permanently deleted" : "moved to Deleted Items";
+            var names = string.Join(", ", selected.Select(x => x.Name));
+            if (!ShowTypedConfirm(
+                $"The following data will be {action}:\n{names}\n\nThis cannot be undone. Continue?",
+                "CONFIRM")) return;
+
+            // Optionally backup first
+            if (_chkBackupFirst?.Checked == true)
+                PerformAutomaticPreResetBackup();
+
+            var errors = new List<string>();
+            var counts = new Dictionary<string, int>();
+
+            try
+            {
+                using var db = new InventoryDbContext();
+                using var tx = db.Database.BeginTransaction();
+                try
+                {
+                    if (_chkDelLogs?.Checked == true)
+                    {
+                        var eqLogRows = db.EquipmentLogs.ToList();
+                        int empLogCount = 0;
+                        try
+                        {
+                            var empLogRows = db.EmployeeLogs.ToList();
+                            empLogCount = empLogRows.Count;
+                            db.EmployeeLogs.RemoveRange(empLogRows);
+                        }
+                        catch { }
+                        counts["Logs"] = eqLogRows.Count + empLogCount;
+                        db.EquipmentLogs.RemoveRange(eqLogRows);
+                        db.SaveChanges();
+                    }
+                    if (_chkDelTransfers?.Checked == true)
+                    {
+                        var rows = db.EquipmentLocationHistories.ToList();
+                        counts["Transfers"] = rows.Count;
+                        db.EquipmentLocationHistories.RemoveRange(rows);
+                        db.SaveChanges();
+                    }
+                    if (_chkDelCheckInOut?.Checked == true)
+                    {
+                        var rows = db.Transactions.ToList();
+                        counts["Check in/out"] = rows.Count;
+                        db.Transactions.RemoveRange(rows);
+                        db.SaveChanges();
+                    }
+                    if (_chkDelMaintenance?.Checked == true)
+                    {
+                        var rows = db.MaintenanceRecords.ToList();
+                        counts["Maintenance"] = rows.Count;
+                        db.MaintenanceRecords.RemoveRange(rows);
+                        db.SaveChanges();
+                    }
+                    if (_chkDelAllocations?.Checked == true)
+                    {
+                        var rows = db.Allocations.ToList();
+                        counts["Allocations"] = rows.Count;
+                        db.Allocations.RemoveRange(rows);
+                        db.SaveChanges();
+                    }
+                    if (_chkDelEquipment?.Checked == true)
+                    {
+                        if (permanent)
+                        {
+                            // Remove dependent rows first so FK constraints never fail when only Equipment is selected
+                            if (_chkDelLogs?.Checked != true)
+                            {
+                                db.EquipmentLogs.RemoveRange(db.EquipmentLogs.ToList());
+                                db.SaveChanges();
+                            }
+                            if (_chkDelTransfers?.Checked != true)
+                            {
+                                db.EquipmentLocationHistories.RemoveRange(db.EquipmentLocationHistories.ToList());
+                                db.SaveChanges();
+                            }
+                            if (_chkDelMaintenance?.Checked != true)
+                            {
+                                db.MaintenanceRecords.RemoveRange(db.MaintenanceRecords.ToList());
+                                db.SaveChanges();
+                            }
+                            if (_chkDelCheckInOut?.Checked != true)
+                            {
+                                db.Transactions.RemoveRange(db.Transactions.ToList());
+                                db.SaveChanges();
+                            }
+                            if (_chkDelAllocations?.Checked != true)
+                            {
+                                db.Allocations.RemoveRange(db.Allocations.ToList());
+                                db.SaveChanges();
+                            }
+
+                            var rows = db.Equipment.ToList();
+                            counts["Equipment"] = rows.Count;
+                            db.Equipment.RemoveRange(rows);
+                        }
+                        else
+                        {
+                            var rows = db.Equipment.Where(eq => !eq.IsDeleted).ToList();
+                            foreach (var eq in rows)
+                            {
+                                eq.IsDeleted = true;
+                            }
+                            counts["Equipment"] = rows.Count;
+                        }
+                        db.SaveChanges();
+                    }
+                    else if (_chkDelDeletedItems?.Checked == true)
+                    {
+                        var deletedEqIds = db.Equipment.Where(eq => eq.IsDeleted).Select(eq => eq.Id).ToList();
+                        if (deletedEqIds.Count > 0)
+                        {
+                            db.EquipmentLogs.RemoveRange(db.EquipmentLogs.Where(l => l.EquipmentId.HasValue && deletedEqIds.Contains(l.EquipmentId.Value)).ToList());
+                            db.EquipmentLocationHistories.RemoveRange(db.EquipmentLocationHistories.Where(h => deletedEqIds.Contains(h.EquipmentId)).ToList());
+                            db.MaintenanceRecords.RemoveRange(db.MaintenanceRecords.Where(m => deletedEqIds.Contains(m.EquipmentId)).ToList());
+                            db.Transactions.RemoveRange(db.Transactions.Where(t => deletedEqIds.Contains(t.EquipmentId)).ToList());
+                            db.Allocations.RemoveRange(db.Allocations.Where(a => deletedEqIds.Contains(a.EquipmentId)).ToList());
+                            db.SaveChanges();
+                        }
+                        var rows = db.Equipment.Where(eq => eq.IsDeleted).ToList();
+                        counts["Deleted Items"] = rows.Count;
+                        db.Equipment.RemoveRange(rows);
+                        db.SaveChanges();
+                    }
+                    if (_chkDelEmployees?.Checked == true)
+                    {
+                        // Also delete Employee History (employee_logs) and employee entries in Logs screen (equipment_logs)
+                        try
+                        {
+                            var empHistory = db.EmployeeLogs.ToList();
+                            if (empHistory.Count > 0)
+                            {
+                                db.EmployeeLogs.RemoveRange(empHistory);
+                                counts["Employee History"] = empHistory.Count;
+                            }
+                        }
+                        catch { }
+
+                        var empScreenLogs = db.EquipmentLogs
+                            .Where(l => l.ActionType != null && l.ActionType.StartsWith("employee_"))
+                            .ToList();
+                        if (empScreenLogs.Count > 0)
+                        {
+                            db.EquipmentLogs.RemoveRange(empScreenLogs);
+                            counts["Employee Logs"] = empScreenLogs.Count;
+                        }
+
+                        if (permanent)
+                        {
+                            // Unassign allocations referencing employees if Allocations wasn't also deleted
+                            if (_chkDelAllocations?.Checked != true)
+                            {
+                                var empAllocs = db.Allocations.Where(a => a.EmployeeId != null).ToList();
+                                foreach (var a in empAllocs) a.EmployeeId = null;
+                            }
+                            var rows = db.Employees.ToList();
+                            counts["Employees"] = rows.Count;
+                            db.Employees.RemoveRange(rows);
+                        }
+                        else
+                        {
+                            var rows = db.Employees.Where(emp => emp.IsActive).ToList();
+                            foreach (var emp in rows) emp.IsActive = false;
+                            counts["Employees"] = rows.Count;
+                        }
+                        db.SaveChanges();
+                    }
+                    if (_chkDelLocations?.Checked == true)
+                    {
+                        // Clear non-nullable and nullable FKs referencing Locations so delete succeeds cleanly
+                        if (_chkDelTransfers?.Checked != true)
+                        {
+                            db.EquipmentLocationHistories.RemoveRange(db.EquipmentLocationHistories.ToList());
+                            db.SaveChanges();
+                        }
+                        foreach (var emp in db.Employees.Where(emp => emp.DefaultLocationId != null).ToList())
+                            emp.DefaultLocationId = null;
+                        foreach (var alloc in db.Allocations.Where(a => a.LocationId != null).ToList())
+                            alloc.LocationId = null;
+                        db.SaveChanges();
+
+                        var rows = db.Locations.ToList();
+                        counts["Locations"] = rows.Count;
+                        db.Locations.RemoveRange(rows);
+                        db.SaveChanges();
+                    }
+                    if (_chkDelCategories?.Checked == true)
+                    {
+                        var rows = db.Categories.ToList();
+                        counts["Categories"] = rows.Count;
+                        db.Categories.RemoveRange(rows);
+                        db.SaveChanges();
+                    }
+
+                    tx.Commit();
+                }
+                catch (Exception ex)
+                {
+                    try { tx.Rollback(); } catch { }
+                    errors.Add("Rolled back: " + (ex.InnerException?.Message ?? ex.Message));
+                }
+            }
+            catch (Exception ex) { errors.Add(ex.Message); }
+
+            string auditDetails = $"By: {AuthService.CurrentUsername} • " +
+                string.Join(", ", counts.Select(kv => $"{kv.Key}: {kv.Value}")) +
+                $" • {DateTime.Now:dd MMM yyyy HH:mm}";
+            WriteSettingsDeletionAuditLog($"DANGER ZONE: {action}", auditDetails);
+            SecurityAuditLogger.Log($"Danger Zone Delete ({action})", auditDetails);
+
+            var summary = $"Done. Deleted: {string.Join(", ", counts.Select(kv => $"{kv.Key} ({kv.Value})"))}";
+            if (errors.Count > 0) summary += "\nErrors: " + string.Join("; ", errors);
+
+            ShowSettingsToast(summary, errors.Count > 0 ? ToastType.Warning : ToastType.Success, SettingsToastIntent.Delete);
+
+            // Reset checkboxes + confirm fields
+            foreach (var c in new[] { _chkDelEquipment, _chkDelEmployees, _chkDelLocations,
+                _chkDelAllocations, _chkDelTransfers, _chkDelCheckInOut,
+                _chkDelMaintenance, _chkDelLogs, _chkDelCategories, _chkDelDeletedItems })
+                if (c != null) c.Checked = false;
+            if (_txtDangerConfirm  != null) _txtDangerConfirm.Text  = "";
+            if (_txtDangerPassword != null) _txtDangerPassword.Text = "";
+
+            LoadSettings();
+            LoadCategories();
         }
 
         private static Label MakeSysInfoLabel(string caption, string value, int x, int y, int width = 180, bool hideValue = false)
@@ -737,9 +1666,22 @@ namespace Inventory_Management_System.Forms
 
         private void UpdateSaveButtonState()
         {
-            bool dirty = txtCompany.Text.Trim() != _originalCompanyName;
-            btnSave.Enabled = dirty;
-            if (dirty) _lblSavedPill.Visible = false;
+            if (txtCompany == null) return;
+            bool nameDirty = txtCompany.Text.Trim() != _originalCompanyName;
+            bool logoDirty = _pendingLogoBase64 != null && _pendingLogoBase64 != _originalLogoBase64;
+            bool backupDirty = _chkAutoDailyBackup != null && _chkAutoDailyBackup.Checked != _originalAutoDailyBackup;
+            bool dirty = nameDirty || logoDirty || backupDirty;
+
+            if (_btnSaveGeneral != null) _btnSaveGeneral.Enabled = dirty;
+            if (_btnDiscardGeneral != null) _btnDiscardGeneral.Enabled = dirty;
+            if (dirty && _lblSavedPill != null) _lblSavedPill.Visible = false;
+
+            // Update letter avatar initial when no custom logo is loaded
+            if (_lblLogoInitial != null && (_logoPictureBox == null || !_logoPictureBox.Visible))
+            {
+                string t = txtCompany.Text.Trim();
+                _lblLogoInitial.Text = t.Length > 0 ? char.ToUpperInvariant(t[0]).ToString() : "A";
+            }
         }
 
         private string FormatLastBackup() =>
@@ -780,7 +1722,7 @@ namespace Inventory_Management_System.Forms
         // ══════════════════════════════════════════════════════════════
         //  BACKUP / RESTORE  (MySQL via mysqldump / mysql CLI)
         // ══════════════════════════════════════════════════════════════
-        private string? LocateMySqlTool(string exeName)
+        private string? LocateMySqlTool(string exeName, bool promptIfMissing = true)
         {
             if (exeName == "mysqldump.exe" && _mysqldumpPath != null && File.Exists(_mysqldumpPath))
                 return _mysqldumpPath;
@@ -822,6 +1764,8 @@ namespace Inventory_Management_System.Forms
                     return candidate;
                 }
             }
+
+            if (!promptIfMissing) return null;
 
             using var ofd = new OpenFileDialog
             {
@@ -1098,43 +2042,49 @@ namespace Inventory_Management_System.Forms
                 Directory.CreateDirectory(backupDir);
                 string backupPath = Path.Combine(backupDir, $"pre_reset_backup_{DateTime.Now:yyyyMMdd_HHmmss}.sql");
 
-                string? tool = LocateMySqlTool("mysqldump.exe") ?? "mysqldump";
-                string? cnfFile = null;
-                try
+                string? tool = LocateMySqlTool("mysqldump.exe", promptIfMissing: false);
+                if (!string.IsNullOrWhiteSpace(tool))
                 {
-                    cnfFile = CreateTempMySqlConfigFile(host, settings.Port, user, plainPassword);
-                    var psi = new ProcessStartInfo
+                    string? cnfFile = null;
+                    try
                     {
-                        FileName = tool,
-                        Arguments = $"--defaults-extra-file=\"{cnfFile}\" {dbName}",
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-
-                    using var proc = Process.Start(psi);
-                    if (proc != null)
-                    {
-                        string output = proc.StandardOutput.ReadToEnd();
-                        proc.WaitForExit();
-                        if (proc.ExitCode == 0 && output.Length > 0)
+                        cnfFile = CreateTempMySqlConfigFile(host, settings.Port, user, plainPassword);
+                        var psi = new ProcessStartInfo
                         {
-                            File.WriteAllText(backupPath, output);
-                            SaveLastBackupTimeNow();
-                            SecurityAuditLogger.Log("Automatic Pre-Reset Safety Backup (SQL)", $"Saved to {backupPath}");
-                            return backupPath;
+                            FileName = tool,
+                            Arguments = $"--defaults-extra-file=\"{cnfFile}\" {dbName}",
+                            RedirectStandardOutput = true,
+                            RedirectStandardError = true,
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        };
+
+                        using var proc = Process.Start(psi);
+                        if (proc != null)
+                        {
+                            string output = proc.StandardOutput.ReadToEnd();
+                            proc.WaitForExit();
+                            if (proc.ExitCode == 0 && output.Length > 0)
+                            {
+                                File.WriteAllText(backupPath, output);
+                                SaveLastBackupTimeNow();
+                                SecurityAuditLogger.Log("Automatic Pre-Reset Safety Backup (SQL)", $"Saved to {backupPath}");
+                                return backupPath;
+                            }
                         }
                     }
-                }
-                finally
-                {
-                    if (cnfFile != null && File.Exists(cnfFile))
-                        try { File.Delete(cnfFile); } catch { }
+                    catch { /* fall back to JSON snapshot below */ }
+                    finally
+                    {
+                        if (cnfFile != null && File.Exists(cnfFile))
+                            try { File.Delete(cnfFile); } catch { }
+                    }
                 }
 
                 // ── Fallback: If mysqldump is unavailable or failed, create an EF Core JSON snapshot ──
                 using var db = new InventoryDbContext();
+                List<EmployeeLog> empLogs = new();
+                try { empLogs = db.EmployeeLogs.AsNoTracking().ToList(); } catch { }
                 var snapshot = new
                 {
                     ExportedAt = DateTime.UtcNow,
@@ -1144,8 +2094,10 @@ namespace Inventory_Management_System.Forms
                     Transactions = db.Transactions.AsNoTracking().ToList(),
                     Employees = db.Employees.AsNoTracking().ToList(),
                     Locations = db.Locations.AsNoTracking().ToList(),
+                    Categories = db.Categories.AsNoTracking().ToList(),
                     MaintenanceRecords = db.MaintenanceRecords.AsNoTracking().ToList(),
                     EquipmentLogs = db.EquipmentLogs.AsNoTracking().ToList(),
+                    EmployeeLogs = empLogs,
                     LocationHistories = db.EquipmentLocationHistories.AsNoTracking().ToList()
                 };
 
@@ -1166,13 +2118,16 @@ namespace Inventory_Management_System.Forms
         private void BtnResetAppData_Click(object? sender, EventArgs e)
         {
             if (!ShowTypedConfirm(
-      "This will permanently delete ALL operational data:\n" +
-      "Equipment, Allocations, Returns, Transfers, Employees,\n" +
-      "Locations, Logs, Check-In/Out history, Decommissioned &\n" +
-      "Deleted items, and Maintenance records.\n\n" +
-      "Users, roles, categories, and settings will NOT be affected.\n\n" +
-      "A safety database backup will be created automatically before data is cleared.\n\n" +
-      "Type RESET below to confirm.", "RESET"))
+                "Will permanently erase all operational records:\n" +
+                "  • Equipment, Allocations, Returns & Transfers\n" +
+                "  • Employees, Employee History & Locations\n" +
+                "  • Equipment Logs, Check-In/Out & Maintenance records\n" +
+                "  • Decommissioned & Deleted items\n\n" +
+                "Preserved: Users, Roles, Categories, and Settings.\n" +
+                "Safety backup: Created automatically before clearing data.",
+                "RESET",
+                "Reset Application Data",
+                requirePassword: true))
                 return;
 
             string? backupPath = PerformAutomaticPreResetBackup();
@@ -1189,11 +2144,19 @@ namespace Inventory_Management_System.Forms
 
                 try
                 {
-                    // ── 1. Equipment Logs (FK → Equipment, User) ──────────────────
+                    // ── 1. Equipment & Employee Logs ──────────────────────────────
                     var logRows = db.EquipmentLogs.ToList();
                     db.EquipmentLogs.RemoveRange(logRows);
+                    int empLogCount = 0;
+                    try
+                    {
+                        var empLogs = db.EmployeeLogs.ToList();
+                        empLogCount = empLogs.Count;
+                        db.EmployeeLogs.RemoveRange(empLogs);
+                    }
+                    catch { }
                     db.SaveChanges();
-                    counts["Logs"] = logRows.Count;
+                    counts["Logs"] = logRows.Count + empLogCount;
 
                     // ── 2. Equipment Location Histories (FK → Equipment, Location) ──
                     var histRows = db.EquipmentLocationHistories.ToList();
@@ -1272,55 +2235,179 @@ namespace Inventory_Management_System.Forms
             WriteSettingsDeletionAuditLog("SETTINGS: Full Application Data Reset", resetDetails);
 
             ShowSettingsToast(summary, errors.Count > 0 ? ToastType.Warning : ToastType.Success, SettingsToastIntent.Delete);
+            LoadSettings();
+            LoadCategories();
         }
 
-        /// Small modal requiring the user to type an exact confirmation word before proceeding.
-        private bool ShowTypedConfirm(string message, string requiredWord)
+        /// Modal requiring the user to type an exact confirmation word (and optionally their password) before proceeding.
+        private bool ShowTypedConfirm(string message, string requiredWord, string? titleText = null, bool requirePassword = false)
         {
+            const int dlgW = 480;
+            const int pad  = 24;
+
             using var frm = new Form
             {
-                Text = "Confirm Destructive Action",
-                Size = new Size(420, 260),
+                Text            = titleText ?? "Confirm Destructive Action",
                 FormBorderStyle = FormBorderStyle.FixedDialog,
-                MaximizeBox = false,
-                MinimizeBox = false,
-                StartPosition = FormStartPosition.CenterParent,
+                MaximizeBox     = false,
+                MinimizeBox     = false,
+                StartPosition   = FormStartPosition.CenterParent,
+                BackColor       = ThemeHelper.CardBg,
+                ClientSize      = new Size(dlgW, 380)
+            };
+
+            // Red-tinted warning header
+            var hdr = new Panel
+            {
+                Dock      = DockStyle.Top,
+                Height    = 54,
+                BackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(52, 24, 24) : Color.FromArgb(254, 242, 242)
+            };
+            hdr.Paint += (s, e) =>
+            {
+                using var pen = new Pen(Color.FromArgb(254, 202, 202), 1f);
+                e.Graphics.DrawLine(pen, 0, hdr.Height - 1, hdr.Width, hdr.Height - 1);
+            };
+            frm.Controls.Add(hdr);
+
+            hdr.Controls.Add(new Label
+            {
+                Text        = "⚠  " + (titleText ?? "Confirm Destructive Action"),
+                UseMnemonic = false,
+                Font        = new Font("Segoe UI Semibold", 11f),
+                ForeColor   = Color.FromArgb(220, 38, 38),
+                AutoSize    = true,
+                Location    = new Point(pad, 16),
+                BackColor   = Color.Transparent
+            });
+
+            var body = new Panel
+            {
+                Location  = new Point(0, 54),
+                Width     = dlgW,
                 BackColor = ThemeHelper.CardBg
             };
+            frm.Controls.Add(body);
 
             var lblMsg = new Label
             {
-                Text = message,
-                Location = new Point(20, 18),
-                Size = new Size(380, 100),
-                Font = ThemeHelper.FontDefault,
-                ForeColor = ThemeHelper.TextPrimary
+                Text        = message,
+                UseMnemonic = false,
+                Location    = new Point(pad, 18),
+                AutoSize    = true,
+                MaximumSize = new Size(dlgW - pad * 2, 0),
+                Font        = new Font("Segoe UI", 9.25f),
+                ForeColor   = ThemeHelper.TextPrimary,
+                BackColor   = Color.Transparent
             };
-            frm.Controls.Add(lblMsg);
+            body.Controls.Add(lblMsg);
 
-            var txtConfirm = new TextBox { Location = new Point(20, 126), Size = new Size(380, 28) };
-            ThemeHelper.StyleTextBox(txtConfirm);
-            frm.Controls.Add(txtConfirm);
+            int y = lblMsg.Bottom + 18;
+
+            var lblPrompt = new Label
+            {
+                Text        = $"Type {requiredWord} below to confirm:",
+                UseMnemonic = false,
+                Font        = ThemeHelper.FontBold,
+                ForeColor   = ThemeHelper.TextPrimary,
+                AutoSize    = true,
+                Location    = new Point(pad, y),
+                BackColor   = Color.Transparent
+            };
+            body.Controls.Add(lblPrompt);
+            y += 24;
+
+            var txtConfirm = MakeTextBox(body, pad, y, dlgW - pad * 2, requiredWord);
+            y += 50;
+
+            TextBox? txtPwd = null;
+            if (requirePassword)
+            {
+                body.Controls.Add(new Label
+                {
+                    Text        = "Your password:",
+                    UseMnemonic = false,
+                    Font        = ThemeHelper.FontBold,
+                    ForeColor   = ThemeHelper.TextPrimary,
+                    AutoSize    = true,
+                    Location    = new Point(pad, y),
+                    BackColor   = Color.Transparent
+                });
+                y += 24;
+
+                txtPwd = MakeTextBox(body, pad, y, dlgW - pad * 2, "••••••••");
+                txtPwd.UseSystemPasswordChar = true;
+                y += 48;
+            }
+
+            var lblError = new Label
+            {
+                Text        = "",
+                Font        = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                ForeColor   = ThemeHelper.Danger,
+                AutoSize    = true,
+                Location    = new Point(pad, y),
+                BackColor   = Color.Transparent,
+                Visible     = false
+            };
+            body.Controls.Add(lblError);
+            if (requirePassword) y += 24;
+
+            var btnCancel = new Button
+            {
+                Text         = "Cancel",
+                Location     = new Point(pad, y),
+                Size         = new Size(120, 38),
+                DialogResult = DialogResult.Cancel
+            };
+            StyleGrayBtn(btnCancel);
+            body.Controls.Add(btnCancel);
 
             var btnConfirm = new Button
             {
-                Text = $"Type \"{requiredWord}\" to confirm",
-                Location = new Point(20, 166),
-                Size = new Size(380, 36),
-                Enabled = false
+                Text      = $"Confirm {requiredWord}",
+                Location  = new Point(pad + 132, y),
+                Size      = new Size(dlgW - pad * 2 - 132, 38),
+                Enabled   = false
             };
-            StyleDangerOutlineBtn(btnConfirm);
-            btnConfirm.BackColor = ThemeHelper.Danger;
-            btnConfirm.ForeColor = Color.White;
-            frm.Controls.Add(btnConfirm);
+            StyleRedBtn(btnConfirm);
+            body.Controls.Add(btnConfirm);
 
-            txtConfirm.TextChanged += (s, e) =>
-                btnConfirm.Enabled = txtConfirm.Text.Trim() == requiredWord;
+            void UpdateConfirmReady()
+            {
+                bool wordMatch = txtConfirm.Text.Trim() == requiredWord;
+                bool pwdReady  = !requirePassword || (txtPwd != null && !string.IsNullOrWhiteSpace(txtPwd.Text));
+                bool ready     = wordMatch && pwdReady;
+                btnConfirm.Enabled   = ready;
+                btnConfirm.BackColor = ready
+                    ? ThemeHelper.Danger
+                    : (ThemeHelper.IsDarkMode ? Color.FromArgb(80, 45, 45) : Color.FromArgb(248, 180, 180));
+                if (lblError.Visible) lblError.Visible = false;
+            }
 
-            btnConfirm.Click += (s, e) => frm.DialogResult = DialogResult.OK;
+            txtConfirm.TextChanged += (s, e) => UpdateConfirmReady();
+            if (txtPwd != null) txtPwd.TextChanged += (s, e) => UpdateConfirmReady();
+            btnConfirm.BackColor = ThemeHelper.IsDarkMode ? Color.FromArgb(80, 45, 45) : Color.FromArgb(248, 180, 180);
 
-            frm.ClientSize = new Size(420, 220);
-            return frm.ShowDialog() == DialogResult.OK;
+            btnConfirm.Click += (s, e) =>
+            {
+                if (requirePassword && (txtPwd == null || !AuthService.VerifyCurrentPassword(txtPwd.Text)))
+                {
+                    lblError.Text    = "Incorrect password. Please try again.";
+                    lblError.Visible = true;
+                    txtPwd?.Focus();
+                    txtPwd?.SelectAll();
+                    return;
+                }
+                frm.DialogResult = DialogResult.OK;
+            };
+
+            int bodyH = y + 58;
+            body.Height    = bodyH;
+            frm.ClientSize = new Size(dlgW, 54 + bodyH);
+            frm.AcceptButton = btnConfirm;
+            frm.CancelButton = btnCancel;
+            return frm.ShowDialog(this) == DialogResult.OK;
         }
 
         // ══════════════════════════════════════════════════════════════
@@ -3029,11 +4116,51 @@ namespace Inventory_Management_System.Forms
         // ══════════════════════════════════════════════════════════════
         //  LOAD / SAVE SETTINGS
         // ══════════════════════════════════════════════════════════════
+        private static bool _appSettingsColumnsEnsured = false;
+
+        private static void EnsureAppSettingsColumns(InventoryDbContext db)
+        {
+            if (_appSettingsColumnsEnsured) return;
+            try
+            {
+                try { db.Database.ExecuteSqlRaw("ALTER TABLE app_settings ADD COLUMN company_logo_base64 LONGTEXT NULL"); } catch { }
+                try { db.Database.ExecuteSqlRaw("ALTER TABLE app_settings ADD COLUMN auto_daily_backup TINYINT(1) NOT NULL DEFAULT 0"); } catch { }
+                _appSettingsColumnsEnsured = true;
+            }
+            catch { }
+        }
+
+        private void ApplyLogoPreview(string? base64)
+        {
+            if (_logoPictureBox == null || _lblLogoInitial == null) return;
+            if (!string.IsNullOrWhiteSpace(base64))
+            {
+                try
+                {
+                    byte[] bytes = Convert.FromBase64String(base64);
+                    using var ms = new MemoryStream(bytes);
+                    _logoPictureBox.Image?.Dispose();
+                    _logoPictureBox.Image = Image.FromStream(ms);
+                    _logoPictureBox.Visible = true;
+                    _lblLogoInitial.Visible = false;
+                    return;
+                }
+                catch { }
+            }
+            _logoPictureBox.Image?.Dispose();
+            _logoPictureBox.Image = null;
+            _logoPictureBox.Visible = false;
+            _lblLogoInitial.Visible = true;
+            string t = txtCompany?.Text?.Trim() ?? "";
+            _lblLogoInitial.Text = t.Length > 0 ? char.ToUpperInvariant(t[0]).ToString() : "A";
+        }
+
         private void LoadSettings()
         {
             try
             {
                 using var db = new InventoryDbContext();
+                EnsureAppSettingsColumns(db);
                 _current = db.AppSettings.FirstOrDefault();
 
                 if (_current == null)
@@ -3058,14 +4185,50 @@ namespace Inventory_Management_System.Forms
                 txtLabelHeight.Text = (_current.LabelHeightMm ?? 29).ToString();
 
                 _originalCompanyName = txtCompany.Text.Trim();
+                _originalLogoBase64 = _current.CompanyLogoBase64;
+                _pendingLogoBase64 = _current.CompanyLogoBase64;
+                _originalAutoDailyBackup = _current.AutoDailyBackup;
+
+                ApplyLogoPreview(_current.CompanyLogoBase64);
+
+                if (_chkAutoDailyBackup != null)
+                    _chkAutoDailyBackup.Checked = _current.AutoDailyBackup;
+
+                if (_btnSaveGeneral != null) _btnSaveGeneral.Enabled = false;
+                if (_btnDiscardGeneral != null) _btnDiscardGeneral.Enabled = false;
                 if (btnSave != null) btnSave.Enabled = false;
                 if (_lblSavedPill != null) _lblSavedPill.Visible = false;
 
+                var dbConn = Services.DbConnectionSettingsService.Load();
                 if (_lblDbValue != null)
-                    _lblDbValue.Text = $"{_current.DbName} · {_current.DbServer}";
+                {
+                    _lblDbValue.Text = $"{dbConn.Database} · {dbConn.Server}";
+                    _settingsToolTip.SetToolTip(_lblDbValue, _lblDbValue.Text);
+                }
+                if (_lblLastBackupValue != null)
+                    _settingsToolTip.SetToolTip(_lblLastBackupValue, _lblLastBackupValue.Text);
+                if (_lblConnStatusDot != null)
+                {
+                    _lblConnStatusDot.Text = "● Database connected";
+                    _lblConnStatusDot.ForeColor = Color.FromArgb(34, 197, 94);
+                }
+
+                if (_lblRecordCounts != null)
+                {
+                    int eqCount = db.Equipment.Count();
+                    int empCount = db.Employees.Count();
+                    int logCount = db.EquipmentLogs.Count();
+                    _lblRecordCounts.Text = $"{eqCount} equipment · {empCount} employees · {logCount} logs";
+                    _settingsToolTip.SetToolTip(_lblRecordCounts, _lblRecordCounts.Text);
+                }
             }
             catch (Exception ex)
             {
+                if (_lblConnStatusDot != null)
+                {
+                    _lblConnStatusDot.Text = "● Database disconnected";
+                    _lblConnStatusDot.ForeColor = ThemeHelper.Danger;
+                }
                 MessageBox.Show("Could not load settings: " + ex.Message,
                     "Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
@@ -3091,6 +4254,7 @@ namespace Inventory_Management_System.Forms
             try
             {
                 using var db = new InventoryDbContext();
+                EnsureAppSettingsColumns(db);
                 var entity = db.AppSettings.FirstOrDefault() ?? new AppSetting();
                 bool isNew = entity.Id == 0;
 
@@ -3099,6 +4263,9 @@ namespace Inventory_Management_System.Forms
                 entity.PrinterName = txtPrinterName.Text.Trim();
                 entity.LabelWidthMm = lw;
                 entity.LabelHeightMm = lh;
+                entity.CompanyLogoBase64 = _pendingLogoBase64;
+                if (_chkAutoDailyBackup != null)
+                    entity.AutoDailyBackup = _chkAutoDailyBackup.Checked;
                 entity.UpdatedAt = DateTime.Now;
 
                 if (isNew) db.AppSettings.Add(entity);
@@ -3106,14 +4273,17 @@ namespace Inventory_Management_System.Forms
                 _current = entity;
 
                 _originalCompanyName = txtCompany.Text.Trim();
-                btnSave.Enabled = false;
+                _originalLogoBase64 = entity.CompanyLogoBase64;
+                _originalAutoDailyBackup = entity.AutoDailyBackup;
+                if (_btnSaveGeneral != null) _btnSaveGeneral.Enabled = false;
+                if (_btnDiscardGeneral != null) _btnDiscardGeneral.Enabled = false;
+                if (btnSave != null) btnSave.Enabled = false;
 
                 // From the General/Company card: inline "✓ Saved" confirmation instead of a popup.
-                // The Printing panel reuses this same btnSave/handler, so only show the pill
-                // when the Company card's pill control is on the currently visible panel.
                 if (_lblSavedPill != null && _panelGeneral.Visible)
                 {
                     _lblSavedPill.Visible = true;
+                    ShowSettingsToast("General settings saved.");
                 }
                 else
                 {
@@ -3122,7 +4292,10 @@ namespace Inventory_Management_System.Forms
                 }
 
                 if (_lblDbValue != null)
-                    _lblDbValue.Text = $"{_current.DbName} · {_current.DbServer}";
+                {
+                    var dbConn = Services.DbConnectionSettingsService.Load();
+                    _lblDbValue.Text = $"{dbConn.Database} · {dbConn.Server}";
+                }
             }
             catch (Exception ex)
             {
@@ -3140,6 +4313,14 @@ namespace Inventory_Management_System.Forms
             txtLabelHeight.Text = (_current.LabelHeightMm ?? 29).ToString();
 
             _originalCompanyName = txtCompany.Text.Trim();
+            _pendingLogoBase64 = _current.CompanyLogoBase64;
+            ApplyLogoPreview(_current.CompanyLogoBase64);
+
+            if (_chkAutoDailyBackup != null)
+                _chkAutoDailyBackup.Checked = _current.AutoDailyBackup;
+
+            if (_btnSaveGeneral != null) _btnSaveGeneral.Enabled = false;
+            if (_btnDiscardGeneral != null) _btnDiscardGeneral.Enabled = false;
             if (btnSave != null) btnSave.Enabled = false;
             if (_lblSavedPill != null) _lblSavedPill.Visible = false;
         }
@@ -3394,6 +4575,74 @@ namespace Inventory_Management_System.Forms
             path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
             path.CloseFigure();
             return path;
+        }
+
+        private sealed class ToggleSwitch : Control
+        {
+            private bool _checked;
+            public bool Checked
+            {
+                get => _checked;
+                set
+                {
+                    if (_checked == value) return;
+                    _checked = value;
+                    Invalidate();
+                    CheckedChanged?.Invoke(this, EventArgs.Empty);
+                }
+            }
+
+            public event EventHandler? CheckedChanged;
+
+            public ToggleSwitch()
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint |
+                         ControlStyles.OptimizedDoubleBuffer |
+                         ControlStyles.ResizeRedraw |
+                         ControlStyles.UserPaint |
+                         ControlStyles.SupportsTransparentBackColor, true);
+                BackColor = Color.Transparent;
+                Cursor    = Cursors.Hand;
+                Size      = new Size(46, 24);
+            }
+
+            protected override void OnClick(EventArgs e)
+            {
+                base.OnClick(e);
+                Checked = !Checked;
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+
+                int w = Width - 1;
+                int h = Height - 1;
+                int r = h / 2;
+
+                Color trackColor = _checked
+                    ? ThemeHelper.Accent
+                    : (ThemeHelper.IsDarkMode ? Color.FromArgb(71, 85, 105) : Color.FromArgb(203, 213, 225));
+
+                using (var trackPath = new GraphicsPath())
+                {
+                    trackPath.AddArc(0, 0, h, h, 90, 180);
+                    trackPath.AddArc(w - h, 0, h, h, 270, 180);
+                    trackPath.CloseFigure();
+                    using var trackBrush = new SolidBrush(trackColor);
+                    g.FillPath(trackBrush, trackPath);
+                }
+
+                int thumbD = h - 4;
+                int thumbX = _checked ? (w - thumbD - 2) : 2;
+                int thumbY = 2;
+
+                using (var shadowBrush = new SolidBrush(Color.FromArgb(35, 0, 0, 0)))
+                    g.FillEllipse(shadowBrush, thumbX, thumbY + 1, thumbD, thumbD);
+
+                g.FillEllipse(Brushes.White, thumbX, thumbY, thumbD, thumbD);
+            }
         }
     }
 }

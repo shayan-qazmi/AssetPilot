@@ -15,6 +15,9 @@ namespace Inventory_Management_System.Forms
     {
         private readonly EmployeeService _employeeService;
 
+        // ── History panel (lazy) ──────────────────────────────────────────
+        private EmployeeHistoryPanel? _historyPanel;
+
         // ── Pagination state ─────────────────────────────────────────────
         private int _currentPage = 1;
         private int _pageSize = 25;
@@ -118,6 +121,7 @@ namespace Inventory_Management_System.Forms
             ThemeHelper.StyleSecondaryButton(btnExport);
             ThemeHelper.StyleSecondaryButton(btnImport);
             ThemeHelper.StyleSecondaryButton(btnTemplate);
+            ThemeHelper.StyleSecondaryButton(btnHistory);
             ThemeHelper.StyleDataGridView(dgvEmployees);
             ResetRowStyleOverrides(dgvEmployees);
             ApplyRoundedSearchStyle(txtSearch);
@@ -814,6 +818,36 @@ namespace Inventory_Management_System.Forms
             {
                 ToastHelper.Show(this, $"Export failed: {ex.Message}", ToastType.Error);
             }
+        }
+
+        // ── Employee History ────────────────────────────────────────────────
+        private void btnHistory_Click(object sender, EventArgs e)
+        {
+            if (_historyPanel == null)
+            {
+                _historyPanel = new EmployeeHistoryPanel();
+                _historyPanel.Dock = DockStyle.Fill;
+                _historyPanel.BackRequested += (s2, ev) => HideHistoryPanel();
+                Controls.Add(_historyPanel);
+            }
+
+            _historyPanel.RefreshData();
+
+            // Swap visibility: hide main view, show history panel
+            panelTop.Visible     = false;
+            panelBottom.Visible  = false;
+            dgvEmployees.Visible = false;
+
+            _historyPanel.Visible = true;
+            _historyPanel.BringToFront();
+        }
+
+        private void HideHistoryPanel()
+        {
+            if (_historyPanel != null) _historyPanel.Visible = false;
+            panelTop.Visible     = true;
+            panelBottom.Visible  = true;
+            dgvEmployees.Visible = true;
         }
     }
 }

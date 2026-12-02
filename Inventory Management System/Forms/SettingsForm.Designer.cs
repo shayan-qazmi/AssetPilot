@@ -32,7 +32,27 @@ namespace Inventory_Management_System.Forms
         private System.Windows.Forms.TextBox  txtLabelWidth  = null!;
         private System.Windows.Forms.TextBox  txtLabelHeight = null!;
         private System.Windows.Forms.Button   btnSave        = null!;
-        private System.Windows.Forms.Button   btnReset       = null!;
         private System.Windows.Forms.Button   btnTestPrint   = null!;
+
+        // ── General panel v2 fields ──────────────────────────────────────
+        private System.Windows.Forms.PictureBox _logoPictureBox  = null!;
+        private System.Windows.Forms.Label      _lblLogoInitial  = null!;
+        private System.Windows.Forms.Label      _lblConnStatusDot = null!;
+        private System.Windows.Forms.Label      _lblRecordCounts  = null!;
+        // Danger-zone checkbox fields
+        private System.Windows.Forms.CheckBox _chkDelEquipment    = null!;
+        private System.Windows.Forms.CheckBox _chkDelEmployees    = null!;
+        private System.Windows.Forms.CheckBox _chkDelLocations    = null!;
+        private System.Windows.Forms.CheckBox _chkDelAllocations  = null!;
+        private System.Windows.Forms.CheckBox _chkDelTransfers    = null!;
+        private System.Windows.Forms.CheckBox _chkDelCheckInOut   = null!;
+        private System.Windows.Forms.CheckBox _chkDelMaintenance  = null!;
+        private System.Windows.Forms.CheckBox _chkDelLogs         = null!;
+        private System.Windows.Forms.CheckBox _chkDelCategories   = null!;
+        private System.Windows.Forms.CheckBox _chkDelDeletedItems = null!;
+        private System.Windows.Forms.Label    _lblDangerPreview   = null!;
+        private System.Windows.Forms.TextBox  _txtDangerConfirm   = null!;
+        private System.Windows.Forms.TextBox  _txtDangerPassword  = null!;
+        private System.Windows.Forms.Button   _btnDeleteSelected  = null!;
     }
 }
